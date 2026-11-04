@@ -2,6 +2,20 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.5.0
+
+New:
+- **Questions get an answer at once.** A fast model reads each text and voice message first, while Telegram shows "typing…". A question, such as "send my list of movies", gets its answer with no "Saved" message. A message that tells something and also asks, such as "I went to the dentist today, when is the next one?", is saved and answered. When the fast model fails, the message is saved, as before.
+- **Appointments.** A dentist appointment, a flight, a show or a meeting is an event, not a deadline. Its reminder says only the day, such as "It is Monday, 11/09", with no Done or Later buttons, and Seahorse closes it when the day passes. The nightly Reviewer marks the appointments that you have already.
+- **Pause.** After a week with no message from you, Seahorse asks once whether to pause. While it is paused, it starts nothing: no morning summary, reminders, conversations, weekly plan or retro. It still saves and answers what you send. Send `/pause` and `/resume` at any time. After "Continue", it does not ask again for 30 days.
+
+Better:
+- **Fix shows what was saved.** ✏️ Fix asks what is wrong in what Seahorse saved, not in your words. When you correct a name, Seahorse renames its note and every link to it, and keeps the old spelling as an alias.
+- **A title alone goes to your Wishlist.** Send only "Nippon Sangoku" or "Hades 2", with no opinion and no past tense, and it goes to the Wishlist with no question. If you watched or played it, tap ✏️ Fix.
+- **People in the morning summary.** The separate message about a person that you meet today is gone. Now the morning summary has one line about each person that you really meet or talk to today, under 👥 PEOPLE.
+- **No birthday message to copy.** On a birthday, Seahorse reminds you, and a week before it brings the gift idea. It no longer writes a message for you to send.
+- **One emoji for each kind of message.** Each message that comes back on a schedule starts with its own emoji: ☀️ summary, ⏰ reminder, 🗓️ week, 🪞 retro, 📔 check-in, 🎂 birthday, 🔎 research. A spontaneous conversation has none.
+
 ## 1.4.2
 
 - A question that you ask Seahorse no longer ends in "I could not file 1 capture(s) after 3 tries". Seahorse answers your question at once; then, with some AI models such as Codex, the question stayed waiting to be filed, and after three tries came that alert. Now the Integrator is told that the question was answered, and a question that stays waiting is set aside quietly. Its text stays in your notes.

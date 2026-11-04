@@ -4,7 +4,6 @@ days_short = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 days_long = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 # Sending only one of these words asks for the image of the week, or of today.
 week_words = ["week", "weekly", "calendar", "agenda"]
-question_words = ["who", "what", "when", "where", "why", "how", "which", "do i", "did i", "list", "tell me", "remind me", "show me", "summarize"]
 day_words = ["day", "today"]
 
 [capture]
@@ -97,6 +96,7 @@ notes_gave_up = "⚠️ I could not read these notes after {tries} tries: {notes
 
 [reminder]
 due = "Due {when}, {date}"
+event = "It is {when}, {date}"
 today = "today"
 tomorrow = "tomorrow"
 # The order of the day and the month in a reminder, for strftime: 10/08 is 8 October.
@@ -177,7 +177,7 @@ active = "Active"
 
 [chat]
 # The bot in a conversation: help, commands, photos and files, voice notes, edits and errors.
-help = "I am Seahorse, your second brain 🌊\n• Send me anything: a thought, a task, a movie to watch, a photo, a file, a place or a voice note. I put it in the right place in your notes.\n• Ask me a question. I answer from your notes, or from the web.\n• Send \"week\" or \"today\" to see your plan.\n• To change something you sent, edit your message, or tap ✏️ Fix under my reply.\n• I also write first: a summary each morning, a reminder before a deadline, and sometimes a question or an idea.\n\nCommands:\n/now – one task for the time you have\n/status – what waits, and what I was not sure about\n/integrate – put what waits into your notes now\n/plan – plan this week again\n/retro – this week in one image. /retro last week – the week before\n/settings – your settings, and how to change them\n/intro – answer the first questions again\n/update – install the new version of Seahorse\n/help – this message"
+help = "I am Seahorse, your second brain 🌊\n• Send me anything: a thought, a task, a movie to watch, a photo, a file, a place or a voice note. I put it in the right place in your notes.\n• Ask me a question. I answer from your notes, or from the web.\n• Send \"week\" or \"today\" to see your plan.\n• To change something you sent, edit your message, or tap ✏️ Fix under my reply.\n• I also write first: a summary each morning, a reminder before a deadline, and sometimes a question or an idea.\n\nCommands:\n/now – one task for the time you have\n/status – what waits, and what I was not sure about\n/integrate – put what waits into your notes now\n/plan – plan this week again\n/retro – this week in one image. /retro last week – the week before\n/settings – your settings, and how to change them\n/pause – stop the summaries, reminders and conversations\n/resume – start again after a pause\n/intro – answer the first questions again\n/update – install the new version of Seahorse\n/help – this message"
 unknown_command = "I do not know this command. Send /help to see the commands."
 menu_help = "What Seahorse does, and the commands"
 menu_now = "One task for the time you have"
@@ -186,6 +186,8 @@ menu_integrate = "Put what waits into your notes now"
 menu_plan = "Plan this week again"
 menu_retro = "This week in one image"
 menu_settings = "Your settings, and how to change them"
+menu_pause = "Stop the summaries, reminders and conversations"
+menu_resume = "Start again after a pause"
 menu_intro = "Answer the first questions again"
 menu_update = "Install the new version"
 status_unclear = "I was not sure about these. Reply to my question under each one, or send the missing detail:"
@@ -197,6 +199,7 @@ plan_failed = "I could not plan the week now. Your week stays as it was. Try aga
 integrate_failed = "Something went wrong while I put your messages into your notes. To find the cause, run seahorse doctor on your computer."
 update_unknown = "I could not check for a new version now. Try again later."
 fix_ask = "What should I change in “{words}”?\nReply to this message."
+fix_saved = "✏️ What did I get wrong in what I saved?\n{saved}\nReply to this message."
 already_done = "Already done ✓"
 forwarded = "Forwarded from {name}:"
 photo = "📷 Photo"
@@ -443,7 +446,7 @@ done = "Done, now I know you a little 🌊 Send me anything: ideas, tasks, what 
 questions = ["What do you do day to day? Work, studies, projects.", "What is a normal day like for you? When do you wake up, work and sleep?", "Who are the most important people in your life now? For example: “Ana, my sister, birthday on 13 November, I want to call her every week.”", "What do you want to do or achieve in the next months?", "Do you have a task or a deadline soon? Give the date, if there is one.", "What do you like to watch, read, play or listen to? Name some favorites."]
 
 [people]
-# Messages about the people of the user: birthdays, encounters of today and friends to call. See people.py.
+# Messages about the people of the user: birthdays and friends to call. See people.py.
 gift_button = "🎁 Put the gift in the week"
 sorted_button = "✅ Already sorted"
 sent_button = "✅ Sent"
@@ -467,7 +470,6 @@ gift_words = ["gift", "present"]
 birthday_soon = "🎂 The birthday of {name} is on {day}."
 birthday_gift = "Gift: {task}."
 birthday_today = "🎂 Today is the birthday of {name}."
-suggestion = "✉️ A message for {name}. Tap it to copy it:"
 reconnect = "You last talked to {name} {days} ago. Do you want to call on {day}?"
 day = "1 day"
 days = "{count} days"
@@ -606,3 +608,13 @@ work_words = ["work", "job", "office"]
 morning_words = ["morning", "early"]
 afternoon_words = ["afternoon"]
 evening_words = ["evening", "night"]
+
+[pause]
+# After a week with no message, Seahorse asks once whether to pause. See pause.py.
+offer = "It has been a week since your last message. Do you want me to pause?"
+pause_button = "⏸️ Pause"
+go_button = "Continue"
+paused = "⏸️ Paused. I start nothing now: no summary, no reminders, no conversations. I still save and answer what you send. To start again, send /resume."
+already = "I am paused already. To start again, send /resume."
+resumed = "▶️ I am back. The summary, the reminders and the conversations come at the usual times. To plan this week, send /plan."
+not_paused = "I am not paused."

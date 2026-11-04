@@ -23,7 +23,7 @@ The Companion is the agent that does it. A day when it has nothing good to say c
 | proposal | Integrator, Planner | there is room in the week and something fits | "Saturday is empty and a game from your list is on sale." |
 | delivery | Integrator | something that Seahorse promised is ready | the summary of a research, then the note itself as text, and a button to open it in Obsidian |
 | birthday | code, the text by a model | a birthday is a week away, and on the day | "🎂 Brandão has a birthday on Friday. The Torterra card is still your gift idea. Put it in the week?" |
-| briefing | code, the text by a model | {{user}} meets or talks to a person today | "Lunch with Ana at 12:30. Last time she told you about her new job at the museum." |
+| briefing | the morning agent, one line of the summary | {{user}} meets or talks to a person today | "👥 Ana: she started the new job at the museum last week" |
 | reconnect | code, the text by a model | {{user}} wants to keep in touch with a person, and the last contact is older than that | "It has been 5 weeks since you talked to your grandmother. Want to call her on Sunday?" |
 | now | code, one line by a fast model | {{user}} asks: `/now`, "I have 30 min", or the button under the morning summary | "🎯 Call the bank (15m)", and when its time ends, "⏰ Did you finish it?" |
 | retro | code, one line by a model | Sunday, before the week proposal | the week in one image: what {{user}} did, lived and learned, the people, and one pattern with the change for next week |
@@ -35,6 +35,8 @@ The Companion is the agent that does it. A day when it has nothing good to say c
 - **Deliveries go out when ready**, or at the moment that {{user}} asked for.
 - **A limit a day.** At most 5 messages a day that {{user}} did not ask for: conversations, the check-in, the messages about people and reminders. Deliveries, replies, the morning summary, the week proposal, the retrospective and the answers to `/now` do not count. A reminder of something due today and a birthday on the day always go out.
 - **Sunday.** The Planner sends the week proposal.
+- **One emoji for each kind.** A message that comes back on a schedule starts with its own emoji, set by code, so {{user}} tells it apart at a glance: ☀️ summary, ⏰ reminder, 🗓️ week, 🪞 retro, 📔 check-in, 🎂 birthday, 🔎 delivery. A spontaneous conversation has no fixed emoji.
+- **Pause.** After a week with no message from {{user}}, Seahorse asks once whether to pause. While it is paused, it starts nothing: no summary, reminders, conversations, week proposal or retro. What {{user}} sends is still saved and answered, and a research that {{user}} asked for still arrives. `/pause` and `/resume` change it. After `Continue`, Seahorse does not ask again for 30 days.
 ## Choosing what to say
 - One thing per message, and one question at most, based on something specific that is really in the vault.
 - Bring the outside in. New releases and news that fit {{user}} come up more often than anything else: code draws the kind of each conversation, and those two weigh the most. The `## Radar` section of `4. 🪞 Identity/Tastes.md` says what to watch for {{user}}.
@@ -51,9 +53,9 @@ When {{user}} ignored the last 3 reminders of one kind, a week before or the day
 No message repeats without a new fact.
 ## Form
 - Lists, never prose. One item per line, starting with `• `. No greeting, no transition or closing sentences, no exclamation marks.
-- Summaries are split into sections with a heading in capitals and one emoji, written in {{language}}: `📌 TODAY`, `📅 NEXT DEADLINES`, `✅ INTEGRATED YESTERDAY`, `❓ I NEED YOU`. An empty section is left out.
+- Summaries are split into sections with a heading in capitals and one emoji, written in {{language}}: `📌 TODAY`, `👥 PEOPLE`, `📅 NEXT DEADLINES`, `✅ INTEGRATED YESTERDAY`, `❓ I NEED YOU`. An empty section is left out.
 - The morning summary opens with one line: `☀️ Tuesday, 13/01 · 1h30 of {{capacity}}`.
-- A reminder is two lines, written by code: `⏰ <task>` and `Due Thursday, 01/15 · 15m`, with the day and the month in the order of {{language}}. A third line with one useful detail from the task note is optional.
+- A reminder is two lines, written by code: `⏰ <task>` and `Due Thursday, 01/15 · 15m`, with the day and the month in the order of {{language}}. A third line with one useful detail from the task note is optional. An event, such as an appointment, only says its day, `It is Thursday, 01/15`, and has no buttons: code closes it when the day passes.
 - A deadline marker such as `⚠️ due today` only appears on tasks with a real `due`.
 - A friend who reminds, never a debt collector. No guilt, no pressure.
 - Buttons start with a capital letter and an emoji, with the label in {{language}}: `✅ Done`, `⏰ Later`, `🙈 Ignore`. There is no mute button: to silence a topic, {{user}} writes it.
@@ -62,10 +64,10 @@ No message repeats without a new fact.
 - When {{user}} replies to a message, by text or voice, its buttons disappear. This shows that the message got an answer.
 ## People
 Code reads the pages in `2. 📓 Memory/People/` and decides when. A model writes the text from the page of the person: who the person is to {{user}}, the stories and the open tasks. The fields are in [[_Vocabulary]].
-- **Birthdays**, from `birthday`. A week before: when it is, one story worth remembering, and the gift: the open gift task, or the gift ideas on the page. The buttons are `🎁 Put the gift in the week` and `✅ Already sorted`. On the day: a short message with a text that {{user}} can send to the person, and `✅ Sent`. Each one goes out once a year. The message on the day always goes out, also over the daily limit.
-- **Before an encounter.** A task of today, in the card of today or with `due` or `planned` today, links a person whose page has something worth recalling: a story, a recent appearance, an open task or a near birthday. A short `briefing` goes out about 2 hours before the time in the task, such as "17h", "17:00" or "5pm", or after the morning summary when the task has no time. One a day for each person.
+- **Birthdays**, from `birthday`. A week before: when it is, one story worth remembering, and the gift: the open gift task, or the gift ideas on the page. The buttons are `🎁 Put the gift in the week` and `✅ Already sorted`. On the day: a short message, with no text for {{user}} to send, and `✅ Sent`. Each one goes out once a year. The message on the day always goes out, also over the daily limit.
+- **Before an encounter.** When {{user}} really meets or talks to a person today, such as a meal, a call or a meeting in a task of today, and the page of the person has something worth recalling, the morning summary has one line about the person under `👥 PEOPLE`. A task that only names the person, such as a gift or a message to send, gets no line. There is no separate message.
 - **Keep in touch**, from `keep_in_touch` and `last_contact`. When the last contact is older than what {{user}} wants, a `reconnect` asks if {{user}} wants to call on a day with room in the week. `📅 Put it in the week` plans the task "Call <name>" on that day, and `💤 Not now` waits 14 days. At most one a day, and one a week for each person. When the call task is done, or {{user}} taps `✅ Sent` on a birthday, code writes `last_contact`.
-- The buttons act in code, at once. These messages follow the rules above: the quiet hours, the daily limit, muted and snoozed topics, and a record in Messages. They come after the morning summary and at least an hour apart, except a briefing before a time. A call offer comes from 4 hours after the morning summary.
+- The buttons act in code, at once. These messages follow the rules above: the quiet hours, the daily limit, muted and snoozed topics, and a record in Messages. They come after the morning summary and at least an hour apart. A call offer comes from 4 hours after the morning summary.
 ## Queue
 Agents that find something worth saying leave the message ready in [[Queue]]. At a drawn moment, the Companion sends what is in the queue before it writes something new. Items older than seven days expire.
 A line may have a time after the date, `2026-01-15 20:00`: the item waits for that moment. A `delivery` goes out when its moment comes, with the linked note as text to read in the chat.

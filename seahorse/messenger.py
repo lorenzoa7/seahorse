@@ -3,6 +3,7 @@
 It runs every ten minutes and sends at most one message per run: first a deadline reminder, then something
 Seahorse promised (a delivery), then, at a drawn moment, a conversation of the Companion.
 It never sends during the quiet hours, and it keeps a daily limit for what the user did not ask for.
+While Seahorse is paused (pause.py), it sends only the deliveries.
 A model only writes the extra line of a reminder and the Companion's text. Code decides the rest.
 """
 import glob
@@ -18,7 +19,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import config, i18n, llm, notes, tasks, telegram_api, vault, week
+from . import config, i18n, llm, notes, pause, tasks, telegram_api, vault, week
 
 log = logging.getLogger(__name__)
 
@@ -434,13 +435,21 @@ def from_queue(moment: datetime, deliveries: bool) -> list[Candidate]:
 
 def reminder_header(task: tasks.Task, today: date) -> str:
     """The two fixed lines of a reminder: the task, and when it is due with the time it takes. The date is in the
-    order of the language: 10/08 in English, 08/10 in Portuguese and Spanish."""
+    order of the language: 10/08 in English, 08/10 in Portuguese and Spanish. An event is not due: it is on a day."""
     left = (task.due - today).days
     when = i18n.t("reminder.today") if left == 0 else i18n.t("reminder.tomorrow") if left == 1 else i18n.words("days_long")[task.due.weekday()]
     estimate = str(task.fm.get("estimate", "")).strip()
     day = task.due.strftime(i18n.t("reminder.date_format"))
-    line = i18n.t("reminder.due", when=when, date=day) + (f" · {estimate}" if estimate else "")
+    line = i18n.t("reminder.event" if task.event else "reminder.due", when=when, date=day) + (f" · {estimate}" if estimate else "")
     return f"⏰ {task.name}\n{line}"
+
+
+def reminder_buttons(task: tasks.Task, message_id: str) -> list[tuple[str, str]]:
+    """Done and Postpone under a deadline. An event, such as an appointment, has none: there is nothing to do before
+    its day, and code closes it when the day passes."""
+    if task.event:
+        return []
+    return [(i18n.t("button.done"), f"msg|{message_id}|done"), (i18n.t("button.later"), f"msg|{message_id}|later")]
 
 
 def _reminder_text(c: Candidate, today: date) -> str:
@@ -471,10 +480,26 @@ def _expire_queue() -> None:
         config.QUEUE.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# The emoji of each kind of message that comes on a schedule. Code sets it, so it is always the same. The other
+# conversations of the day have none. The morning summary (☀️), the week (🗓️) and the retrospective (🪞) start
+# with theirs already.
+MARKS = {"checkin": "📔", "reminder": "⏰", "birthday": "🎂", "delivery": "🔎"}
+
+
+def marked(kind: str, text: str) -> str:
+    """The text with the emoji of its kind in front, once."""
+    mark = MARKS.get(kind)
+    if not mark or text.lstrip().startswith(mark):
+        return text
+    return f"{mark} {text.lstrip()}"
+
+
 def send(c: Candidate, text: str, buttons: list[tuple[str, str]], moment: datetime, message_id: str,
          html_text: str | None = None, links: list[tuple[str, str]] | None = None) -> bool:
     """Sends, records it in Messages and, if it came from the queue, marks the item as sent. With `html_text`, that
-    goes as Telegram HTML, with `links` as link buttons; `text` is still what Messages records."""
+    goes as Telegram HTML, with `links` as link buttons; `text` is still what Messages records. A message that
+    comes back on a schedule starts with its emoji, so the user tells it apart at a glance."""
+    text, html_text = marked(c.kind, text), (marked(c.kind, html_text) if html_text else html_text)
     tg_id = telegram_api.send_html(html_text, buttons, links) if html_text else telegram_api.send(text, buttons)
     if tg_id is None:
         return False
@@ -491,7 +516,7 @@ def _remind(moment: datetime) -> str | None:
     if not c:
         return None
     message_id = uuid.uuid4().hex[:6]
-    buttons = [(i18n.t("button.done"), f"msg|{message_id}|done"), (i18n.t("button.later"), f"msg|{message_id}|later")]
+    buttons = reminder_buttons(c.task, message_id)
     return f"reminder about {c.source}" if send(c, _reminder_text(c, moment.date()), buttons, moment, message_id) else None
 
 
@@ -562,6 +587,7 @@ def run() -> str:
         mark_ignored()
         _expire_queue()
         moment = now()
+        tasks.close_past_events(moment.date())
         tasks.sync(moment.date())
         people.update(moment.date())  # the buttons pressed under messages about people, and the calls done
         apply_waiting()  # the Done presses of Now that came while an agent held the vault
@@ -569,10 +595,15 @@ def run() -> str:
         calibrate_reminders(moment)
         done = None
         if not quiet(moment):
-            done = _remind(moment) or _deliver(moment)
+            # While paused, Seahorse starts nothing: only a research the user asked for still arrives.
+            stopped = pause.paused()
+            if not stopped and pause.offer_due(moment):
+                done = "the question whether to pause" if pause.offer(moment) else None
             if not done:
-                ask = people.prepare(moment)  # a birthday, an encounter of today or a friend to call
-            if not done and not ask:
+                done = (None if stopped else _remind(moment)) or _deliver(moment)
+            if not done and not stopped:
+                ask = people.prepare(moment)  # a birthday or a friend to call
+            if not done and not ask and not stopped:
                 done, ask = companion.prepare(moment)
         vault.publish(f"messenger: {done or 'records updated'}")
     if ask:

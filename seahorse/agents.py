@@ -160,6 +160,7 @@ WAIT_DAYS = 2
 FOLLOWUPS = config.STATE / "followups.json"
 FOLLOW_MINUTES = 30
 FOLLOW_KEEP = 20  # the questions that the Integrator remembers, to see how many got an answer
+CHECKING: set[str] = set()  # engrams that the bot checks now: a question may need no filing, so the Integrator waits
 _integrating = threading.Lock()  # one Integrator run at a time: the bot, the morning summary and the weekly run call it
 _called_again = threading.Event()  # a call came while a run was going: that run goes once more, for what came in
 _captures_lock = threading.Lock()  # each read and write of captures.json, one thread at a time
@@ -213,7 +214,7 @@ def _integrate_batch() -> tuple[str | None, bool]:
     start: only when the run worked and no capture of the batch is still pending."""
     with vault.lock():
         vault.pull()
-        pending = vault.engrams("pending")
+        pending = [p for p in vault.engrams("pending") if p.stem not in CHECKING]
         if not pending:
             return None, False
         batch = pending[:BATCH]
@@ -634,8 +635,10 @@ def morning() -> str:
         _point_dashboard(vault.week_name(today))
         moves = week.take_moves(today)  # the Messenger moved most of them at midnight
         ask, drop = _unclear_for_summary()
+        from . import people  # imported here: people imports the Messenger, which imports this module
         answer = llm.run(request(
             "morning",
+            people=people.morning_people(today),
             moved="\n".join(f"- {week.describe(m, today)}" for m in moves) or "none",
             week=f"1. 🎯 Intention/Week/{vault.week_name(today)}.md",
             log_yesterday=f"6. ⚙️ System/_Logs/Log {today - timedelta(days=1)}.md",

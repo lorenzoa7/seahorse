@@ -1,5 +1,5 @@
 from test_seahorse import Base, write, task, message, remove  # sets up the throwaway vault
-# Tests of the People feature: the fields of a page, birthdays, briefings before an encounter, friends to call, the
+# Tests of the People feature: the fields of a page, birthdays, the people of the morning summary, friends to call, the
 # limits of the Messenger, the buttons and the 1.3.0 migration. They never call an AI or Telegram: both are fakes,
 # and an AI call that a test did not expect fails it.
 import json
@@ -219,20 +219,20 @@ class TestBirthdays(PeopleBase):
         self.assertEqual(people.apply_now(), [])
         self.assertEqual(notes.read(gift)[0]["planned"], "2026-10-08")
 
-    def test_on_the_day_a_message_to_send_also_over_the_daily_limit(self):
+    def test_on_the_day_a_short_message_also_over_the_daily_limit(self):
         page = person("Brandão", birthday="1996-10-12")
         self.at(2026, 10, 12, 10, 0)
         history(summary("2026-10-12"), *(record(f"2026-10-12 09:{m:02d}", "question") for m in range(5)))
         self.assertTrue(messenger.over_limit(self.moment, messenger.messages()))
-        self.answers = ['{"text": "🎂 Today is the birthday of Brandão. 30 years, and one card in the toilet.", '
+        # An answer in the old shape: a message for the user to send is dropped, the user writes their own.
+        self.answers = ['{"text": "Today is the birthday of Brandão. 30 years, and one card in the toilet.", '
                         '"suggestion": "Parabéns, Brandão! Ainda te devo aquela Torterra 😄"}']
         self.assertEqual(messenger.run(), "birthday about [[Brandão]]")
         self.assertIn("The kind of message: `birthday-today`.", self.prompts[0])
+        self.assertIn("Never write a message for Ada to send", self.prompts[0])
         body = self.sent[-1]
-        self.assertEqual(body["parse_mode"], "HTML")
-        self.assertEqual(body["text"], "🎂 Today is the birthday of Brandão. 30 years, and one card in the toilet.\n\n"
-                                       "✉️ A message for Brandão. Tap it to copy it:\n"
-                                       "<code>Parabéns, Brandão! Ainda te devo aquela Torterra 😄</code>")
+        self.assertNotIn("parse_mode", body)
+        self.assertEqual(body["text"], "🎂 Today is the birthday of Brandão. 30 years, and one card in the toilet.")
         self.assertEqual([label for label, _ in self.buttons()], ["✅ Sent"])
         self.assertTrue(messenger.messages()[-1].text.startswith("today · 🎂 Today is"))
         self.assertEqual(people.press(self.message_id(), "sent"), "✅ Sent. I recorded that you talked today.")
@@ -267,42 +267,37 @@ class TestBirthdays(PeopleBase):
         self.assertEqual(people.prepare(self.at(2028, 2, 28, 10, 0)).stage, "week-before")
 
 
-class TestBriefings(PeopleBase):
-    def test_two_hours_before_the_time_of_the_encounter_once_a_day(self):
+class TestMorningPeople(PeopleBase):
+    """A person met today is one line of the morning summary, never a message of its own."""
+
+    def test_an_encounter_with_a_time_is_a_line_for_the_morning_summary(self):
         person("Brandão", birthday="1996-12-20")
         self.week_file(Mon="\n> - [ ] Lunch with [[Brandão]] 15h (1h)")
-        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 12, 50)))
-        self.at(2026, 10, 5, 13, 10)
-        self.answers = ['{"text": "Lunch with Brandão at 15h. He wanted to open a card shop: ask him about it."}']
-        self.assertEqual(messenger.run(), "briefing about [[Brandão]]")
-        self.assertIn("- Today: Lunch with Brandão 15h\n- Time: 15:00", self.prompts[0])
-        self.assertIn("- The page has 2 story line(s) under Stories.", self.prompts[0])
-        self.assertNotIn("reply_markup", self.sent[-1])  # a briefing has no buttons
-        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 14, 0)))
-        history(summary("2026-10-05"))
-        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 15, 30)))  # the lunch began
+        text = people.morning_people(self.today)
+        self.assertTrue(text.startswith("- Brandão, page `2. 📓 Memory/People/Brandão.md`. Today at 15:00: "
+                                        "Lunch with Brandão 15h"), text)
+        self.assertIn("  - The page has 2 story line(s) under Stories.", text)
+        self.assertEqual(messenger.run(), "silence")  # no message before the lunch
+        self.assertEqual((self.sent, self.calls), ([], []))
 
-    def test_a_task_of_today_with_no_time_waits_for_the_morning_summary(self):
+    def test_a_task_of_today_with_no_time(self):
         person("Ana", "## Current\nThe sister of Ada.\n## Stories\n- 2026-09-12 · She started a new job at the museum.\n")
         a_task("Call her about the trip", "[[Ana]]", due="2026-10-05")
-        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 8, 10)))
-        ask = people.prepare(self.at(2026, 10, 5, 8, 25))
-        self.assertEqual((ask.kind, ask.person), ("briefing", "Ana"))
-        self.assertIn("- Today: Call her about the trip", ask.request)
+        text = people.morning_people(self.today)
+        self.assertIn("- Ana, page `2. 📓 Memory/People/Ana.md`. Today: Call her about the trip", text)
+        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 8, 25)))
 
-    def test_nothing_worth_recalling_is_no_briefing(self):
+    def test_nothing_worth_recalling_is_no_line(self):
         person("Bob", EMPTY_PAGE)
         a_task("Meet Bob", "[[Bob]]", planned="2026-10-05")
-        self.assertIsNone(people.prepare(self.moment))
+        self.assertEqual(people.morning_people(self.today), "none")
 
-    def test_the_model_finds_nothing_and_does_not_run_again(self):
+    def test_the_morning_summary_gets_the_people(self):
         person("Ana", "## Current\nThe sister of Ada.\n## Stories\n- She started a new job.\n")
         a_task("Call Ana", "[[Ana]]", planned="2026-10-05")
-        self.answers = ['{"text": ""}']
-        self.assertEqual(messenger.run(), "silence")
-        self.assertEqual(self.sent, [])
-        self.assertIsNone(people.prepare(self.at(2026, 10, 5, 14, 0)))
-        self.assertEqual(len(self.calls), 1)
+        from seahorse import agents
+        request = agents.request("morning", people=people.morning_people(self.today))
+        self.assertIn("- Ana, page `2. 📓 Memory/People/Ana.md`. Today: Call Ana", request)
 
 
 class TestReconnect(PeopleBase):

@@ -46,6 +46,12 @@ class Task:
         return _date(self.fm.get("planned"))
 
     @property
+    def event(self) -> bool:
+        """Something that happens on its `due` day, such as an appointment, a flight or a show: not a deadline. Its
+        reminders only say the day, and it is done when the day passes."""
+        return str(self.fm.get("event", "")).strip().lower() in {"true", "yes"}
+
+    @property
     def repeat(self) -> str:
         return str(self.fm.get("repeat", "")).strip()
 
@@ -90,6 +96,17 @@ def mark_done(name: str, today: date | None = None) -> bool:
     _set(task, "done", "true")
     sync(today)
     return True
+
+
+def close_past_events(today: date) -> list[str]:
+    """Events whose day passed are done: they happened, or their day is gone. `sync` then checks their lines in the
+    week, and opens a repeating one again with its next date, as for any done task."""
+    closed = []
+    for task in all_tasks():
+        if task.event and not task.done and task.due and task.due < today:
+            _set(task, "done", "true")
+            closed.append(task.name)
+    return closed
 
 
 def tags(path: Path) -> list[str]:

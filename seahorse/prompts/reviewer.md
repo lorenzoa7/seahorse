@@ -14,10 +14,11 @@ Do these steps, in this order:
 6. People fields. These People pages tell a birthday in their text but have no `birthday` field:
 $people
    For each one, read the page and set `birthday` when it gives a day and a month: `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. Set `keep_in_touch` and `last_contact` too when the page says them, as _Vocabulary.md says. On the own notes of $user, change only these frontmatter fields, never the text. Never guess a date.
-7. Split notes over 200 lines.
-8. Add missing links between notes about the same subject.
-9. Update `6. ⚙️ System/_Messenger/Calibration.md` from the reactions in `6. ⚙️ System/_Messenger/Messages.md`. Leave its `## Stopped reminders` section as code wrote it: code owns that section.
-10. Rewrite the area summaries and `_Seahorse.md` where they are out of date. Only the Reviewer rewrites them.
+7. Open tasks with a `due` date that are things that happen on that day, such as an appointment, a flight, a show or a meeting, and have no `event` field: set `event: true`, as _Vocabulary.md says. A bill, a document or a renewal is a deadline: leave it as it is.
+8. Split notes over 200 lines.
+9. Add missing links between notes about the same subject.
+10. Update `6. ⚙️ System/_Messenger/Calibration.md` from the reactions in `6. ⚙️ System/_Messenger/Messages.md`. Leave its `## Stopped reminders` section as code wrote it: code owns that section.
+11. Rewrite the area summaries and `_Seahorse.md` where they are out of date. Only the Reviewer rewrites them.
 Create no content that does not come from engrams or from the own notes of $user. At night, prefer to remove and reorganize.
 The notes of $user, marked `written_by: owner`, are sources, not something to review: never split, merge, rewrite or reformat them. Check the other notes against them.
 Lists: a wish in `1. 🎯 Intention/Wishlist/` with `done: true` moves to the same subfolder under `2. 📓 Memory/Experiences/`, with `type: experience`. Purchases are the exception: they stay in Shopping.

@@ -1,5 +1,5 @@
 """Tests of the Messenger and the Companion: readable deliveries, the reminder rules, the daily limit, reactions
-without the lock, the Companion's model outside the lock, sources, and the 1.3.0 migration. They never call an AI
+without the lock, the Companion's model outside the lock, sources, events, emojis, and the migrations. They never call an AI
 or Telegram: both are fakes here.
 
 Usage: python -m unittest discover -s tests
@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from seahorse import companion, config, i18n, llm, messenger, migrations, notes, telegram_api, vault, week
+from seahorse import companion, config, i18n, llm, messenger, migrations, notes, tasks, telegram_api, vault, week
 
 TZ = config.TIMEZONE
 DOCS = Path(__file__).resolve().parent.parent / "docs"
@@ -157,7 +157,7 @@ class TestDeliveries(Fakes):
         self.assertEqual([body["method"] for body in self.sent], ["sendMessage"])  # no file to download
         body = self.sent[0]
         self.assertEqual(body["parse_mode"], "HTML")
-        self.assertTrue(body["text"].startswith("Found three bundles under R$ 50.\n\n<b>Torterra cards</b>"))
+        self.assertTrue(body["text"].startswith("🔎 Found three bundles under R$ 50.\n\n<b>Torterra cards</b>"))
         self.assertNotIn("type: knowledge", body["text"])
         self.assertTrue(body["text"].endswith("\n\n📁 Knowledge › Misc › Torterra cards"))
         (open_button,), answers = body["reply_markup"]["inline_keyboard"]
@@ -392,6 +392,62 @@ class TestCompanionTurns(Fakes):
         self.assertEqual(len(companion.stuck([], self.moment + timedelta(days=7))), 1)
 
 
+class TestEvents(Fakes):
+    """An appointment, a flight or a show happens on its day: it is not a deadline."""
+
+    def event(self, name: str, due: date) -> Path:
+        path = plain_task(name, due)
+        notes.set_field(path, "event", "true")
+        return path
+
+    def task(self, name: str) -> tasks.Task:
+        return next(t for t in tasks.all_tasks() if t.name == name)
+
+    def test_an_event_says_its_day_and_has_no_buttons(self):
+        self.event("Dentist", self.today + timedelta(days=1))
+        dentist = self.task("Dentist")
+        self.assertTrue(dentist.event)
+        self.assertEqual(messenger.reminder_header(dentist, self.today), "⏰ Dentist\nIt is tomorrow, 10/06 · 15m")
+        self.assertEqual(messenger.reminder_buttons(dentist, "abc123"), [])
+        self.assertEqual(messenger._remind(self.moment), "reminder about [[Dentist]]")
+        self.assertNotIn("reply_markup", self.sent[-1])
+
+    def test_a_deadline_keeps_done_and_later(self):
+        plain_task("Pay the bill", self.today + timedelta(days=1))
+        bill = self.task("Pay the bill")
+        self.assertFalse(bill.event)
+        self.assertEqual(messenger.reminder_header(bill, self.today), "⏰ Pay the bill\nDue tomorrow, 10/06 · 15m")
+        self.assertEqual([data for _, data in messenger.reminder_buttons(bill, "abc123")],
+                         ["msg|abc123|done", "msg|abc123|later"])
+
+    def test_code_closes_an_event_when_its_day_passes(self):
+        dentist = self.event("Dentist", self.today - timedelta(days=1))
+        show = self.event("Show", self.today)
+        bill = plain_task("Pay the bill", self.today - timedelta(days=1))
+        self.assertEqual(tasks.close_past_events(self.today), ["Dentist"])
+        self.assertEqual([str(notes.read(p)[0]["done"]).lower() for p in (dentist, show, bill)], ["true", "false", "false"])
+        self.assertEqual(tasks.close_past_events(self.today), [])
+        messenger.run()  # each Messenger run closes them
+        self.assertEqual(str(notes.read(show)[0]["done"]).lower(), "false")
+
+    def test_an_event_that_repeats_comes_back_with_its_next_day(self):
+        therapy = self.event("Therapy", self.today - timedelta(days=1))
+        notes.set_field(therapy, "repeat", "weekly")
+        messenger.run()
+        fm = notes.read(therapy)[0]
+        self.assertEqual((str(fm["done"]).lower(), str(fm["due"])), ("false", str(self.today + timedelta(days=6))))
+
+
+class TestMarks(Base):
+    def test_each_message_on_a_schedule_starts_with_its_emoji(self):
+        self.assertEqual(messenger.marked("checkin", "How was your Sunday?"), "📔 How was your Sunday?")
+        self.assertEqual(messenger.marked("delivery", "Found three bundles."), "🔎 Found three bundles.")
+        self.assertEqual(messenger.marked("birthday", "🎂 Today is the birthday of Ana."), "🎂 Today is the birthday of Ana.")
+        self.assertEqual(messenger.marked("birthday", "Today is the birthday of Ana."), "🎂 Today is the birthday of Ana.")
+        self.assertEqual(messenger.marked("reminder", "⏰ Pay the bill"), "⏰ Pay the bill")
+        self.assertEqual(messenger.marked("recommendation", "Dune is out."), "Dune is out.")  # a conversation has none
+
+
 class TestMigration(Base):
     SYSTEM = config.TEMPLATE / "6. ⚙️ System"
 
@@ -430,6 +486,29 @@ class TestMigration(Base):
         self.assertIn("one per hour is enough for me.\n", text)
         self.assertIn("- **Hours.** Nothing between midnight and 8am. The 8am summary opens the day.\n"
                       "- **Reminders are separate.** They do not replace a conversation, and at most one goes out per hour. No reminder", text)
+
+    def test_1_5_0_turns_the_old_rules_into_the_new_ones(self):
+        changes = {
+            "_ROUTER.md": [migrations.EVENT_1_5_0, migrations.WISH_1_5_0],
+            "_Vocabulary.md": [("", migrations.EVENT_ROW + "\n")],
+            "_MESSENGER.md": [step[:2] for step in migrations.MESSENGER_1_5_0]
+                             + [(migrations.SUNDAY_LINE, f"{migrations.SUNDAY_LINE}\n{migrations.RHYTHM_1_5_0}")],
+        }
+        for name, pairs in changes.items():
+            new = (self.SYSTEM / name).read_text(encoding="utf-8")
+            old = new
+            for before, after in pairs:
+                self.assertIn(after, old, name)
+                old = old.replace(after, before, 1)
+            self.assertNotEqual(old, new, name)
+            self.assertEqual(migrations.rules_1_5_0_text(name, old), new, name)
+            self.assertEqual(migrations.rules_1_5_0_text(name, new), new, name)  # safe to run twice
+            write(config.SYSTEM / name, vault.fill(old, self.today))
+        migrations._to_1_5_0()
+        for name in changes:
+            self.assertEqual((config.SYSTEM / name).read_text(encoding="utf-8"),
+                             vault.fill((self.SYSTEM / name).read_text(encoding="utf-8"), self.today), name)
+        self.assertIn(("1.5.0", migrations._to_1_5_0), migrations.MIGRATIONS)
 
     def test_the_code_and_the_template_say_the_same_about_stopped_reminders(self):
         template = vault.fill((self.SYSTEM / "_Messenger" / "Calibration.md").read_text(encoding="utf-8"), self.today)

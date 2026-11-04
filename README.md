@@ -97,7 +97,7 @@ The setup saves each answer at once. If you stop it (Ctrl+C), or if a step fails
 ## Use it
 
 - **Capture**: "Pay the car tax by the 20th", "I watched Dune, 9/10", "Idea: an offline mode for the app". A voice note, a photo, a PDF, a location or a contact works too.
-- **Correct**: edit the message that you sent. Seahorse corrects what it filed.
+- **Correct**: edit the message that you sent, or tap ✏️ Fix under the reply and say what is wrong in what Seahorse saved.
 - **Ask**: "When is my dentist appointment?" Questions about the world get an answer from the web, with its source.
 - **Start something**: "I have 30 min", or `/now`.
 - **See the week**: send `week` or `today`. Send `retro` for this week in one image, and `retro last week` for the week before.
@@ -114,6 +114,8 @@ The setup saves each answer at once. If you stop it (Ctrl+C), or if a step fails
 | `/retro`, `retro` | This week in one image. `/retro last week` shows the week before |
 | `/plan` | Plans this week again, from today on |
 | `/settings` | Your settings. To change one, tell Seahorse in your words |
+| `/pause` | Seahorse starts nothing: no summary, reminders or conversations. It still saves and answers what you send |
+| `/resume` | Starts again after a pause |
 | `/status` | The captures that wait, and the version |
 | `/integrate` | Integrates the waiting captures now |
 | `/update` | Installs the newest version |

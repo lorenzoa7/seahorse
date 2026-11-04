@@ -8,9 +8,9 @@ The signals below are in English. Match their equivalents in {{language}}.
 |---|---|---|---|
 | Something to do, no fixed date | a verb in the infinitive, "I need to", "I have to", an estimate | a note in `1. 🎯 Intention/Tasks/` | Task |
 | Something to do this week | "this week", "tomorrow", a weekday | a task note, linked inside its day card in the current `1. 🎯 Intention/Week/` note | Task |
-| Something with a fixed date | bill, document, renewal, appointment, deadline | a task note with `due`, and `repeat` if it repeats. Details go in its body | Task |
+| Something with a fixed date | bill, document, renewal, appointment, deadline | a task note with `due`, and `repeat` if it repeats. An appointment, a flight, a show or a meeting also gets `event: true`. Details go in its body | Task |
 | A long-term goal | "this year", "by", a big outcome | `1. 🎯 Intention/Goals/` | Goal |
-| A movie, series, book, game, place or purchase that {{user}} wants | the name of the thing + "I want", "play", "watch", "read", "go", "buy" | `1. 🎯 Intention/Wishlist/<kind>/` | Wish |
+| A movie, series, book, game, place or purchase that {{user}} wants | the name of the thing alone, with no opinion and no past tense, or with "I want", "play", "watch", "read", "go", "buy" | `1. 🎯 Intention/Wishlist/<kind>/` | Wish |
 | Something from the list that {{user}} lived | "I finished", "I watched", "I went", "I played", "I read" | move it to `2. 📓 Memory/Experiences/<kind>/` | Experience |
 | Something that happened | past tense, "today", "yesterday", emotion | `2. 📓 Memory/Journal/YYYY-MM-DD.md`, the note of the day it happened: "yesterday" goes to the note of yesterday. With no clue, the day the engram was sent | Journal |
 | A trip | destination + period | planned: task notes in Intention, with `due` for fixed dates. Done: `2. 📓 Memory/Trips/` | Trip |

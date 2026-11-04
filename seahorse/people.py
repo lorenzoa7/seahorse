@@ -1,18 +1,17 @@
 """People: Seahorse takes care of the relationships of the user. Rules in `6. ⚙️ System/_MESSENGER.md`.
 
 Code reads the pages in `2. 📓 Memory/People/` and decides WHEN. A model only writes the text, from the page:
-- `birthday`: a week before, with who the person is, a story and the gift, and on the day, with a message that
-  the user can send. Each one once a year. The one on the day goes out also over the daily limit.
-- `briefing`: a task of today links a person with something worth recalling: about 2 hours before the time in the
-  task, or after the morning summary when it has no time. One a day for each person.
+- `birthday`: a week before, with who the person is, a story and the gift, and short on the day. Each one once a
+  year. The one on the day goes out also over the daily limit.
 - `reconnect`: a person with `keep_in_touch` and no contact for longer than that: an offer to call on a day with
   room. At most one a day, and one a week for each person.
+A person met today, with something worth recalling, is no message of its own: `morning_people` gives it to the
+morning summary, which says it in one line when it is a real encounter.
 The Messenger asks `prepare` with the lock, and runs `converse` after it, as it does for the Companion. The
 buttons under these messages act in code, with no model, and never wait for the vault lock: a press waits in a
 small file (`press`) until the vault is free (`apply_now`, or `update` on the next Messenger run).
 """
 import calendar
-import html
 import json
 import logging
 import os
@@ -29,9 +28,8 @@ log = logging.getLogger(__name__)
 
 FOLDER = "2. 📓 Memory/People"
 WEEK_BEFORE = 7  # days before a birthday when it comes back
-BRIEFING_BEFORE = timedelta(hours=2)  # a briefing comes this long before the time of the encounter
 AFTER_SUMMARY = timedelta(minutes=20)  # these messages come after the morning summary, not on top of it
-GAP = timedelta(hours=1)  # between two of these messages, except a briefing before a time
+GAP = timedelta(hours=1)  # between two of these messages
 RECONNECT_FROM = timedelta(hours=4)  # after the time of the morning summary: a call offer comes from midday on
 ASK_AGAIN, SNOOZE_DAYS = 7, 14  # days before a new call offer for the same person, and after "Not now"
 RECENT_DAYS, NEAR_BIRTHDAY = 60, 30  # an appearance or a birthday this near is worth recalling
@@ -353,21 +351,18 @@ def after_summary(moment: datetime, history: list[messenger.Message]) -> bool:
 @dataclass
 class Plan:
     """A message about a person that code chose. The model writes its text from the facts and the page."""
-    kind: str  # birthday, briefing or reconnect
+    kind: str  # birthday or reconnect
     stage: str  # for a birthday: week-before or today
     person: Person
     facts: list[str]
     key: str  # its tries in the state
-    fallback: str = ""  # the text when the model writes none; a briefing has none, and then it stays silent
+    fallback: str = ""  # the text when the model writes none
     urgent: bool = False  # it goes out over the daily limit
-    timed: bool = False  # a briefing before a time: it does not wait for the gap between these messages
     buttons: list = field(default_factory=list)  # (label, action)
     offer: dict = field(default_factory=dict)  # what the buttons do
 
     @property
     def priority(self) -> int:
-        if self.kind == "briefing":
-            return 0 if self.timed else 2
         if self.kind == "birthday":
             return 1 if self.stage == "today" else 3
         return 4
@@ -499,27 +494,22 @@ def encounters(today: date, people: list[Person], open_tasks: list[tasks.Task], 
     return list(people_today.values())
 
 
-def briefings(moment: datetime, people: list[Person], history: list[messenger.Message], open_tasks: list[tasks.Task],
-              links: dict) -> list[Plan]:
-    """A person met today, with something worth recalling: about 2 hours before the time of the encounter, never
-    after it, or after the morning summary when it has no time. Once a day for each person."""
-    today, found = moment.date(), []
+def morning_people(today: date) -> str:
+    """For the morning summary: the people that the tasks of today name, each with what the tasks say and what is
+    worth recalling from the page. The model writes a line only for a real encounter, such as a meal or a call:
+    a task that only names the person, such as a reservation or a gift, is in the summary already."""
+    people = everyone()
+    open_tasks = [t for t in tasks.all_tasks() if not t.done]
+    links = {t.name: _links(t) for t in open_tasks}
+    lines = []
     for e in encounters(today, people, open_tasks, links):
-        if _sent(history, "briefing", e.person, "", today):
-            continue
-        if e.minute is not None:
-            event = moment.replace(hour=e.minute // 60, minute=e.minute % 60, second=0, microsecond=0)
-            if not event - BRIEFING_BEFORE <= moment < event:
-                continue
         worth = recall(e.person, today, open_tasks, links, e.tasks)
         if not worth:
             continue
-        facts = _about(e.person) + [f"- Today: {what}" for what in e.what]
-        if e.minute is not None:
-            facts.append(f"- Time: {e.minute // 60:02d}:{e.minute % 60:02d}")
-        found.append(Plan("briefing", "", e.person, facts + worth, f"briefing|{e.person.name}|{today}",
-                          timed=e.minute is not None))
-    return found
+        time = f" at {e.minute // 60:02d}:{e.minute % 60:02d}" if e.minute is not None else ""
+        lines.append(f"- {e.person.name}, page `{FOLDER}/{e.person.path.name}`. Today{time}: {'; '.join(e.what)}")
+        lines += [f"  {fact}" for fact in _about(e.person)[1:] + worth]
+    return "\n".join(lines) or "none"
 
 
 def reconnects(moment: datetime, people: list[Person], history: list[messenger.Message], open_tasks: list[tasks.Task],
@@ -624,9 +614,9 @@ class Ask:
 
 def prepare(moment: datetime) -> Ask | None:
     """The Messenger calls this with the lock, when nothing more urgent goes out. The message about a person that
-    fits now, if any, in this order: a briefing before a time, a birthday today, a briefing, a birthday in a week,
-    a friend to call. All wait for the morning summary, and come at least an hour apart, except a briefing before
-    a time. Returns the request that `converse` runs after the lock is free."""
+    fits now, if any, in this order: a birthday today, a birthday in a week, a friend to call. All wait for the
+    morning summary, and come at least an hour apart. Returns the request that `converse` runs after the lock is
+    free."""
     history = messenger.messages()
     people = everyone()
     if not people or not after_summary(moment, history):
@@ -637,12 +627,11 @@ def prepare(moment: datetime) -> Ask | None:
     full = messenger.over_limit(moment, history)
     recent = any(m.kind in messenger.PEOPLE and moment - m.when < GAP for m in history)
     late = moment.hour * 60 + moment.minute >= companion.window()[1]
-    plans = (briefings(moment, people, history, open_tasks, links) + birthdays(today, people, history, open_tasks, links)
-             + reconnects(moment, people, history, open_tasks, links, state))
+    plans = birthdays(today, people, history, open_tasks, links) + reconnects(moment, people, history, open_tasks, links, state)
     for plan in sorted(plans, key=lambda p: p.priority):
         if state["tries"].get(plan.key, 0) >= MAX_TRIES:
             continue
-        if (full and not plan.urgent) or (recent and not plan.timed) or (late and not (plan.urgent or plan.timed)):
+        if (full and not plan.urgent) or recent or (late and not plan.urgent):
             continue
         if messenger.silenced(sorted(plan.person.names), plan.person.name, today):
             continue
@@ -658,7 +647,7 @@ def prepare(moment: datetime) -> Ask | None:
 
 
 def parse(text: str) -> dict | None:
-    """The model's answer: a JSON object with text, suggestion and gift. None when it is not usable."""
+    """The model's answer: a JSON object with text and gift. None when it is not usable."""
     found = re.search(r"\{.*\}", text or "", re.S)
     if not found:
         return None
@@ -668,27 +657,14 @@ def parse(text: str) -> dict | None:
         return None
     if not isinstance(data, dict):
         return None
-    clean = {key: " ".join(str(data.get(key) or "").split()) for key in ("suggestion", "gift")}
     lines = [line.strip() for line in str(data.get("text") or "").splitlines() if line.strip()]
-    return {"text": "\n".join(lines)[:600], "suggestion": clean["suggestion"][:400], "gift": clean["gift"][:80]}
-
-
-def message_text(ask: Ask, text: str, written: dict | None) -> tuple[str, str | None]:
-    """The text of the message, and its Telegram HTML when it has a message to send to the person: that goes as
-    code, which Telegram copies with one tap."""
-    suggestion = (written or {}).get("suggestion", "") if ask.stage == "today" else ""
-    if not suggestion:
-        return text, None
-    label = i18n.t("people.suggestion", name=ask.person)
-    rich = (f"{html.escape(text, quote=False)}\n\n{html.escape(label, quote=False)}\n"
-            f"<code>{html.escape(suggestion, quote=False)}</code>")
-    return f"{text}\n\n{label}\n{suggestion}", rich
+    return {"text": "\n".join(lines)[:600], "gift": " ".join(str(data.get("gift") or "").split())[:80]}
 
 
 def converse(ask: Ask) -> str | None:
     """Runs the model WITHOUT the vault lock, as the Companion does. Then, with the lock, it checks the moment
     again (quiet hours, the daily limit, a muted or snoozed person), sends, records it in Messages, and keeps the
-    buttons. When the model fails, code writes the text; a briefing then stays silent."""
+    buttons. When the model fails, code writes the text."""
     answer = llm.run(ask.request, "companion", max_turns=1, timeout=300)
     written = None if answer.error else parse(answer.text)
     text = (written or {}).get("text") or ask.fallback
@@ -709,8 +685,7 @@ def converse(ask: Ask) -> str | None:
         if messenger.silenced(ask.links, text, moment.date()):
             log.info("people: %s is muted or snoozed, so nothing goes out", ask.person)
             return None
-        plain, rich = message_text(ask, text, written)
-        c = messenger.Candidate(ask.kind, f"[[{ask.person}]]", plain, ask.urgent, "normal", stage=ask.stage)
+        c = messenger.Candidate(ask.kind, f"[[{ask.person}]]", text, ask.urgent, "normal", stage=ask.stage)
         buttons = [(label, f"ppl|{ask.message_id}|{action}") for label, action in ask.buttons]
         if buttons:  # kept before the message goes, so that even the fastest tap finds it
             state = _load()
@@ -718,7 +693,7 @@ def converse(ask: Ask) -> str | None:
             offer = dict(ask.offer, sent=moment.date().isoformat())
             state["offers"][ask.message_id] = offer | ({"idea": idea} if idea else {})
             _save(state)
-        if not messenger.send(c, plain, buttons, moment, ask.message_id, rich):
+        if not messenger.send(c, text, buttons, moment, ask.message_id):
             return None
         done = f"{ask.kind} about [[{ask.person}]]"
         vault.publish(f"messenger: {done}")

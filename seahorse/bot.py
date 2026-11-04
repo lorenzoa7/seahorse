@@ -28,15 +28,14 @@ from pathlib import Path
 from telegram import BotCommand, ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest, Conflict, NetworkError, RetryAfter, TelegramError
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, TypeHandler,
+                          filters)
 
-from . import __version__, agents, config, i18n, intro, llm, messenger, notes, now, retro, settings, telegram_api, transcribe, updates, vault, week_image
+from . import __version__, agents, config, i18n, intro, llm, messenger, notes, now, pause, retro, settings, telegram_api, transcribe, updates, vault, week_image
 
 log = logging.getLogger(__name__)
 CORRECTION = re.compile(r"(\d{4}-\d{2}-\d{2} \d{4}(?: \d+)?)")
 WEEKDAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}  # the job queue counts from Sunday
-# Web addresses: a "?" inside them, such as youtube.com/watch?v=…, does not make a question.
-URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+/\S*", re.IGNORECASE)
 FILE_LIMIT = 20 * 1024 * 1024  # the Bot API gives bots files of up to 20 MB
 KEEP_LIMIT = 10 * 1024 * 1024  # photos and files kept in the notes stay small: the phone syncs the whole folder
 REPLY_ROOM = 3000  # characters of a Seahorse message kept as the context of an answer
@@ -44,11 +43,11 @@ EDIT_HOURS = 48  # an edit of an older message does not change what was saved
 LINK_HOURS = 2  # a message without Reply may answer what Seahorse asked in the last two hours
 THREAD_MINUTES = 10  # after an answer, the messages that follow it this closely continue it
 TYPING_EVERY = 4  # Telegram shows "typing…" for 5 seconds
-CLASSIFY_SECONDS = 90  # the longest wait for the fast model to say if a message is a question
+CLASSIFY_SECONDS = 45  # the longest wait for the fast model to say what a message wants; after it, a capture
 ALBUM_SECONDS = 2  # the photos of an album arrive one by one, this close together
 STATUS_SHOWN = 10
 KEPT = 500  # how many message ids the bot keeps in memory for the checks below
-COMMANDS = ("help", "now", "status", "integrate", "plan", "retro", "settings", "intro", "update")
+COMMANDS = ("help", "now", "status", "integrate", "plan", "retro", "settings", "pause", "resume", "intro", "update")
 LABELS = {"photo": "Photo", "file": "File", "voice": "Voice"}
 BUSY, FAILED = object(), object()  # what _in_thread returns when the job did not run, or failed
 
@@ -68,20 +67,19 @@ def _keep(store: OrderedDict, key, value=None) -> None:
 
 # --- What a message says ---
 
-def looks_like_question(text: str) -> bool:
-    """A cheap filter: a question mark outside the web addresses, or a question word at the start."""
-    lowered = text.strip().lower()
-    return "?" in URL.sub(" ", text) or any(re.match(rf"{re.escape(w)}\b", lowered) for w in i18n.words("question_words"))
+KINDS = ("capture", "question", "both")
+CHECKED = ("telegram-text", "telegram-voice")  # the channels whose words may be a question; a photo or a place is a capture
 
 
-def _is_question(text: str, about: str = "") -> bool:
-    """A cheap filter first. Only what looks like a question goes to the fast model to confirm."""
-    if not looks_like_question(text):
-        return False
+def _kind_of(text: str, about: str = "") -> str:
+    """What a message wants, from the fast model: "capture" to file it, "question" for an answer now and nothing to
+    file, or "both". When the model fails, it is a capture: a lost capture is worse than a late answer."""
     context = f'It replies to this message from Seahorse:\n"{about[:1500]}"' if about else ""
     answer = llm.run(llm.prompt("classify", text=text, context=context), "classify", max_turns=1,
                      timeout=CLASSIFY_SECONDS)
-    return not answer.error and answer.text.strip().lower().startswith("question")
+    words = answer.text.strip().lower().split() if not answer.error else []
+    word = words[0].strip(".:*\"'`") if words else ""
+    return word if word in KINDS else "capture"
 
 
 def _word(text: str) -> str:
@@ -346,8 +344,12 @@ async def _in_thread(name: str, job, again: bool = False):
 
 
 def _job(name: str, function, again: bool = False):
-    """A job queue callback that runs one agent in a thread."""
+    """A job queue callback that runs one agent in a thread. While Seahorse is paused, the runs at a time of day,
+    such as the morning summary and the Reviewer, do not run."""
     async def callback(context: ContextTypes.DEFAULT_TYPE) -> None:
+        if name in pause.JOBS and await asyncio.to_thread(pause.paused):
+            log.info("%s: Seahorse is paused, so it does not run", name)
+            return
         await _in_thread(name, function, again)
     return callback
 
@@ -362,8 +364,8 @@ def _next_run(job) -> datetime | None:
 
 def _schedule_integrator(context: ContextTypes.DEFAULT_TYPE, extra_seconds: int = 0) -> None:
     """Waits some seconds for more messages, so one Integrator run handles all of them. A run that waits already
-    only moves later, never earlier: a message that may be a question keeps the Integrator away until the check
-    says what it is."""
+    only moves later, never earlier. A message that the fast model checks now stays out of the run until the check
+    ends (`agents.CHECKING`)."""
     seconds = config.INTEGRATOR_DELAY_SECONDS + extra_seconds
     at = datetime.now().astimezone() + timedelta(seconds=seconds)
     waiting = context.job_queue.get_jobs_by_name("integrator")
@@ -446,9 +448,10 @@ async def _answer(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str,
         await message.reply_text(piece, disable_web_page_preview=True)
 
 
-async def _classify(update: Update, text: str, about: str) -> bool:
+async def _classify(update: Update, text: str, about: str) -> str:
+    """The kind of a message, with "typing…" on screen while the fast model decides."""
     async with _typing(update.effective_chat):
-        return await asyncio.to_thread(_is_question, text, about)
+        return await asyncio.to_thread(_kind_of, text, about)
 
 
 async def _show_heard(message, text: str) -> None:
@@ -463,30 +466,40 @@ def _open_thread(context: ContextTypes.DEFAULT_TYPE, sent: str) -> None:
 
 async def _capture(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, channel: str,
                    extra: dict | None = None, ask: bool = False) -> Path:
-    """Saves a message as an engram, then confirms it, or answers it when it is a question.
+    """Saves a message as an engram, then confirms it, answers it, or both.
 
-    The engram is saved first, so nothing is lost. A message that looks like a question goes to the fast model
-    with "typing…" on screen: a question gets its answer, the field `asked: question`, and no "Saved"
-    confirmation. A Reply links the engram to what it answers, and stays even on a question. Without a Reply,
-    the link to the last thing Seahorse asked is added only when the message is not a question.
-    `extra` replaces the Reply link, as for an edit. `ask` checks for a question even in a correction."""
+    The engram is saved first, so nothing is lost. Then the fast model says what the words want, with "typing…" on
+    screen, while the Integrator leaves the engram alone (`agents.CHECKING`):
+    - a capture gets the usual "Saved" confirmation and goes to the Integrator;
+    - a question, such as "send my list of movies", gets its answer at once, the field `asked: question`, and no
+      "Saved" confirmation;
+    - both: the confirmation, then the answer, and the Integrator files what is new in it.
+    A Reply links the engram to what it answers, and stays even on a question. Without a Reply, the link to the
+    last thing Seahorse asked is added only when the message is not a question. A photo, a file or a place is
+    always a capture. `extra` replaces the Reply link, as for an edit. `ask` checks the words even of a correction."""
     message = update.effective_message
     when = (message.edit_date or message.date).astimezone(config.TIMEZONE)
     link = Link(dict(extra)) if extra else await _reply_link(update)
     correction = "corrects" in link.fields
     soft = Link({}) if link.fields else await _soft_link(context, take=False)
     forwarded = getattr(message, "forward_origin", None) is not None
-    maybe = (ask or not correction) and not forwarded and looks_like_question(text)
-    fields = link.fields | ({} if maybe else soft.fields) | {"telegram_id": str(message.message_id)}
+    # Only words are checked: a voice note with no text embeds its audio, and it is a capture.
+    check = (ask or not correction) and not forwarded and channel in CHECKED and "![[" not in text
+    fields = link.fields | ({} if check else soft.fields) | {"telegram_id": str(message.message_id)}
     # The question of a capture is taken at once, by a Reply or by this message, so the messages that come
     # during the check below do not answer it too. A question to Seahorse gives it back.
     await _take_question(link if link.fields else soft)
     engram = await asyncio.to_thread(vault.save_engram, text, channel, when, fields)
     _keep(_saved, message.message_id, engram.stem)
-    # The Integrator waits for the rest of a burst and, for a possible question, for the check below.
-    _schedule_integrator(context, CLASSIFY_SECONDS if maybe else 0)
+    if check:
+        agents.CHECKING.add(engram.stem)
+    _schedule_integrator(context)  # it waits for the rest of a burst, and takes this engram only once it is checked
     about = link.fields.get("in_reply_to", "")
-    if maybe and await _classify(update, text, about):
+    try:
+        kind = await _classify(update, text, about) if check else "capture"
+    finally:
+        agents.CHECKING.discard(engram.stem)
+    if kind == "question":
         await asyncio.to_thread(notes.set_field, engram, "asked", "question")
         await _take_question(soft, taken=False)
         if channel == "telegram-voice":
@@ -494,8 +507,10 @@ async def _capture(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str
         await _answer(update, context, text, about)
         _schedule_integrator(context)
         return engram
-    for key, value in (soft.fields if maybe else {}).items():
+    for key, value in (soft.fields if check else {}).items():
         await asyncio.to_thread(notes.set_field, engram, key, notes.quoted(value))
+    if kind == "both":
+        await asyncio.to_thread(notes.set_field, engram, "asked", "question")
     answered = link if link.fields else soft
     if answered.sent:
         _open_thread(context, answered.sent)
@@ -507,6 +522,8 @@ async def _capture(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str
     if answered.step is not None:
         _schedule_intro(context, answered.step)
     _schedule_integrator(context)
+    if kind == "both":
+        await _answer(update, context, text, about)
     return engram
 
 
@@ -794,11 +811,17 @@ async def _read_transcript(query, name: str) -> None:
 
 
 async def _ask_fix(query, name: str) -> None:
-    """Asks what to change. The reply to this question becomes a correction of the engram."""
+    """Asks what to change. The question shows what was saved, the "→" lines of the confirmation, because a fix is
+    about where the words went, not about the words. Before the Integrator is done, it quotes the words. The reply
+    to this question becomes a correction of the engram."""
     engram = await asyncio.to_thread(vault.engram, name)
-    words = first_words(notes.read(engram)[1]) if engram else name
+    saved = [line for line in (query.message.text or "").splitlines() if line.startswith("→")]
+    if saved:
+        question = i18n.t("chat.fix_saved", saved="\n".join(saved))
+    else:
+        question = i18n.t("chat.fix_ask", words=first_words(notes.read(engram)[1]) if engram else name)
     prompt = await query.message.reply_text(
-        i18n.t("chat.fix_ask", words=words),
+        question,
         reply_markup=ForceReply(selective=True, input_field_placeholder=i18n.t("bot.fix_placeholder")))
     if engram:
         await asyncio.to_thread(notes.set_field, engram, "fix_prompt", str(prompt.message_id))
@@ -1097,6 +1120,43 @@ async def on_intro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await asyncio.to_thread(intro.start)
 
 
+async def on_pause(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    changed = await asyncio.to_thread(pause.set_paused, True, datetime.now(config.TIMEZONE))
+    await update.effective_message.reply_text(i18n.t("pause.paused" if changed else "pause.already"))
+
+
+async def on_resume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    changed = await asyncio.to_thread(pause.set_paused, False, datetime.now(config.TIMEZONE))
+    await update.effective_message.reply_text(i18n.t("pause.resumed" if changed else "pause.not_paused"))
+
+
+async def on_pause_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A button under the question whether to pause, `pau|pause` or `pau|go`."""
+    query = update.callback_query
+    if query.from_user.id != config.USER_ID:
+        return
+    key = f"pau {query.message.message_id}"
+    if key in _pressed:  # a double tap does it once
+        await _answer_query(query, i18n.t("chat.already_done"))
+        return
+    _keep(_pressed, key)
+    await _answer_query(query)
+    moment = datetime.now(config.TIMEZONE)
+    await _mark_answered(query, tapped(query))
+    if query.data == f"pau|{pause.PAUSE}":
+        await asyncio.to_thread(pause.set_paused, True, moment)
+        await query.message.reply_text(i18n.t("pause.paused"))
+    else:
+        await asyncio.to_thread(pause.keep_going, moment)
+
+
+async def on_activity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Every update of the user, before the other handlers: the pause counts a week of silence from the last one."""
+    user = update.effective_user
+    if user is not None and user.id == config.USER_ID:
+        await asyncio.to_thread(pause.seen, datetime.now(config.TIMEZONE))
+
+
 async def on_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(i18n.t("bot.start"))
 
@@ -1252,8 +1312,10 @@ def run() -> None:
     app = Application.builder().token(config.TELEGRAM_TOKEN).concurrent_updates(True).post_init(_post_init).build()
     for name, callback in (("start", on_start), ("help", on_help), ("integrate", on_integrate),
                            ("status", on_status), ("plan", on_plan), ("update", on_update), ("intro", on_intro),
-                           ("retro", on_retro), ("now", on_now), ("settings", on_settings)):
+                           ("retro", on_retro), ("now", on_now), ("settings", on_settings), ("pause", on_pause),
+                           ("resume", on_resume)):
         app.add_handler(CommandHandler(name, callback, filters=new))
+    app.add_handler(TypeHandler(Update, on_activity), group=-1)
     app.add_handler(MessageHandler(new & filters.COMMAND, on_unknown))
     app.add_handler(MessageHandler(only_owner & filters.UpdateType.EDITED_MESSAGE, on_edit))
     app.add_handler(MessageHandler(new & filters.TEXT, on_text))
@@ -1269,6 +1331,7 @@ def run() -> None:
     app.add_handler(CallbackQueryHandler(on_button, pattern=buttons))
     app.add_error_handler(on_error)
     app.add_handler(CallbackQueryHandler(on_people_button, pattern=r"^ppl\|"))  # birthdays and friends to call
+    app.add_handler(CallbackQueryHandler(on_pause_button, pattern=r"^pau\|"))  # the question whether to pause
     schedule(app)
     log.info("Seahorse %s is running for %s, vault %s, provider %s", __version__, config.USER_NAME, config.VAULT, config.PROVIDER)
     app.run_polling(allowed_updates=Update.ALL_TYPES)

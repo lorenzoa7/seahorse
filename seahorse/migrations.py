@@ -542,3 +542,80 @@ def _to_1_4_0() -> None:
 
 
 MIGRATIONS.append(("1.4.0", _to_1_4_0))
+
+
+# 1.5.0: an appointment is an event, a title alone is a wish, and the messages about people change: no message before
+# an encounter, only a line in the morning summary, and no text to send on a birthday. Each message on a schedule
+# starts with its own emoji, and Seahorse asks to pause after a week with no message.
+EVENT_1_5_0 = (
+    "| Something with a fixed date | bill, document, renewal, appointment, deadline | a task note with `due`, and "
+    "`repeat` if it repeats. Details go in its body | Task |",
+    "| Something with a fixed date | bill, document, renewal, appointment, deadline | a task note with `due`, and "
+    "`repeat` if it repeats. An appointment, a flight, a show or a meeting also gets `event: true`. Details go in its "
+    "body | Task |")
+WISH_1_5_0 = ('| the name of the thing + "I want", "play", "watch", "read", "go", "buy" |',
+              '| the name of the thing alone, with no opinion and no past tense, or with "I want", "play", "watch", '
+              '"read", "go", "buy" |')
+EVENT_ROW = ("| `event` | tasks with `due` | `true` when the task happens on its day and is not a deadline, such as an "
+             "appointment, a flight, a show or a meeting. Its reminders only say the day, and code sets `done: true` "
+             "when the day passes |")
+MESSENGER_1_5_0 = [
+    ('| briefing | code, the text by a model | {{user}} meets or talks to a person today | "Lunch with Ana at 12:30. '
+     'Last time she told you about her new job at the museum." |',
+     '| briefing | the morning agent, one line of the summary | {{user}} meets or talks to a person today | '
+     '"👥 Ana: she started the new job at the museum last week" |', "", None),
+    ("On the day: a short message with a text that {{user}} can send to the person, and `✅ Sent`.",
+     "On the day: a short message, with no text for {{user}} to send, and `✅ Sent`.", "", None),
+    ("- **Before an encounter.** A task of today, in the card of today or with `due` or `planned` today, links a "
+     "person whose page has something worth recalling: a story, a recent appearance, an open task or a near birthday. "
+     "A short `briefing` goes out about 2 hours before the time in the task, such as \"17h\", \"17:00\" or \"5pm\", or "
+     "after the morning summary when the task has no time. One a day for each person.",
+     "- **Before an encounter.** When {{user}} really meets or talks to a person today, such as a meal, a call or a "
+     "meeting in a task of today, and the page of the person has something worth recalling, the morning summary has "
+     "one line about the person under `👥 PEOPLE`. A task that only names the person, such as a gift or a message to "
+     "send, gets no line. There is no separate message.", "", None),
+    ("They come after the morning summary and at least an hour apart, except a briefing before a time.",
+     "They come after the morning summary and at least an hour apart.", "", None),
+    ("`📌 TODAY`, `📅 NEXT DEADLINES`", "`📌 TODAY`, `👥 PEOPLE`, `📅 NEXT DEADLINES`", "", None),
+    ("A third line with one useful detail from the task note is optional.",
+     "A third line with one useful detail from the task note is optional. An event, such as an appointment, only says "
+     "its day, `It is Thursday, 01/15`, and has no buttons: code closes it when the day passes.", "", None),
+]
+RHYTHM_1_5_0 = (
+    "- **One emoji for each kind.** A message that comes back on a schedule starts with its own emoji, set by code, so "
+    "{{user}} tells it apart at a glance: ☀️ summary, ⏰ reminder, 🗓️ week, 🪞 retro, 📔 check-in, 🎂 birthday, "
+    "🔎 delivery. A spontaneous conversation has no fixed emoji.\n"
+    "- **Pause.** After a week with no message from {{user}}, Seahorse asks once whether to pause. While it is paused, "
+    "it starts nothing: no summary, reminders, conversations, week proposal or retro. What {{user}} sends is still "
+    "saved and answered, and a research that {{user}} asked for still arrives. `/pause` and `/resume` change it. After "
+    "`Continue`, Seahorse does not ask again for 30 days.")
+SUNDAY_LINE = "- **Sunday.** The Planner sends the week proposal."
+
+
+def rules_1_5_0_text(name: str, text: str, fill=lambda s: s) -> str:
+    """The changes of 1.5.0 in the text of one rules file. A change that is there already does nothing."""
+    if name == "_ROUTER.md":
+        return agents_1_3_0_text(text, [(*EVENT_1_5_0, "", None), (*WISH_1_5_0, "", None)], fill)
+    if name == "_Vocabulary.md":
+        return _table_rows(text, "`when`", "## Common fields", [fill(EVENT_ROW)])
+    if name == MESSENGER_RULES:
+        rhythm = (SUNDAY_LINE, f"{SUNDAY_LINE}\n{RHYTHM_1_5_0}", "## Rhythm", RHYTHM_1_5_0)
+        return agents_1_3_0_text(text, MESSENGER_1_5_0 + [rhythm], fill)
+    return text
+
+
+def _to_1_5_0() -> None:
+    """The rules about events, wishes, people in the morning summary, the emojis and the pause."""
+    from . import vault
+    today = date.today()
+    for name in ("_ROUTER.md", "_Vocabulary.md", MESSENGER_RULES):
+        path = config.SYSTEM / name
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        new = rules_1_5_0_text(name, text, lambda s: vault.fill(s, today))
+        if new != text:
+            path.write_bytes(new.encode("utf-8"))
+
+
+MIGRATIONS.append(("1.5.0", _to_1_5_0))

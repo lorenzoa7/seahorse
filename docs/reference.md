@@ -16,9 +16,9 @@ flowchart LR
 |---|---|---|
 | **Integrator** | Seconds after each message | Files each part of the capture in the right notes, makes tasks, and tells you where each part went. When one missing detail matters, it asks one short question in the same answer |
 | **Notes reader** | Every 5 minutes | Reads the notes you write in Obsidian after 15 quiet minutes, and links them. It never changes your text |
-| **Morning summary** | Each morning | Today's tasks, moved tasks, next deadlines, and the week as an image |
+| **Morning summary** | Each morning | Today's tasks, the people you meet today, moved tasks, next deadlines, and the week as an image |
 | **Companion** | 1 to 4 times a day, and each morning about yesterday | Asks about your day, tells you about releases and news you would like, asks about quiet projects and stuck tasks |
-| **Messenger** | Every 10 minutes | Sends deadline reminders, the research that you asked for, and messages about people: a birthday, a meeting today, someone you want to keep in touch with. At most 5 messages a day that you did not ask for. Never in your quiet hours |
+| **Messenger** | Every 10 minutes | Sends deadline reminders, the research that you asked for, and messages about people: a birthday, someone you want to keep in touch with. A person that you meet today is a line of the morning summary. At most 5 messages a day that you did not ask for. Never in your quiet hours |
 | **Retrospective** | Sunday, before the Planner | Sends your week in one image, with one pattern and the change that it makes next week |
 | **Planner** | Sunday | Makes the next week from your tasks and your free hours |
 | **Observer** | Sunday | Finds patterns and updates Identity |
@@ -35,6 +35,8 @@ Each claim in the vault points to the engram it came from. A trait in Identity s
 | `/retro`, `retro` | This week in one image. `/retro last week` shows the week before |
 | `/plan` | Plans this week again, from today on |
 | `/settings` | Your settings. To change one, tell Seahorse in your words |
+| `/pause` | Seahorse starts nothing: no summary, reminders or conversations. It still saves and answers what you send |
+| `/resume` | Starts again after a pause |
 | `/status` | Pending captures and the version |
 | `/integrate` | Integrates the pending captures now |
 | `/update` | Installs the newest version |

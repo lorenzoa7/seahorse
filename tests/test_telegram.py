@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from seahorse import bot, config, i18n, intro, llm, messenger, notes, telegram_api, transcribe, updates, vault
+from seahorse import agents, bot, config, i18n, intro, llm, messenger, notes, telegram_api, transcribe, updates, vault
 
 TZ = config.TIMEZONE
 
@@ -151,7 +151,7 @@ class TelegramBase(Base, unittest.IsolatedAsyncioTestCase):
         self.sent = []
         self.patches = [Patch(telegram_api, send=lambda text, buttons=None, chat_id=None: self.sent.append((text, buttons)) or 77,
                               edit=lambda *a, **k: True),
-                        Patch(llm, run=no_ai)]
+                        Patch(llm, run=no_ai), Patch(bot, _kind_of=lambda text, about="": "capture")]
         for p in self.patches:
             p.__enter__()
 
@@ -164,12 +164,6 @@ class TelegramBase(Base, unittest.IsolatedAsyncioTestCase):
 
 
 class TestWhatAMessageSays(unittest.TestCase):
-    def test_a_question_mark_inside_a_link_is_not_a_question(self):
-        self.assertFalse(bot.looks_like_question("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
-        self.assertFalse(bot.looks_like_question("watch later youtube.com/watch?v=abc"))
-        self.assertTrue(bot.looks_like_question("is this good? https://example.com/a?b=1"))
-        self.assertTrue(bot.looks_like_question("what do I have today"))
-
     def test_hidden_links_are_kept(self):
         text = "👍 see this video"  # the emoji takes two UTF-16 units
         found = bot.with_hidden_links(text, [entity("text_link", 7, 4, "https://x.org/v?id=1"), entity("bold", 0, 2)])
@@ -204,7 +198,6 @@ class TestWhatAMessageSays(unittest.TestCase):
                          "📍 Location: -23.55052, -46.63331\nhttps://maps.google.com/?q=-23.550520,-46.633308")
         venue = SimpleNamespace(title="Café Girondino", address="Rua Boa Vista 365", location=place)
         self.assertTrue(bot.location_text(FakeMessage(location=place, venue=venue)).startswith("📍 Café Girondino, Rua Boa Vista 365\n"))
-        self.assertFalse(bot.looks_like_question(bot.location_text(FakeMessage(location=place))))
         contact = SimpleNamespace(first_name="Ana", last_name=None, phone_number="+55 11 99999-0000")
         self.assertEqual(bot.contact_text(contact), "👤 Contact: Ana · +55 11 99999-0000")
 
@@ -382,7 +375,7 @@ class TestCaptures(TelegramBase):
             return llm.Answer("November 4, at 9am.", "s1", False)
 
         msg, ctx = FakeMessage(43, "when is the eye doctor?"), context()
-        with Patch(bot, _is_question=lambda text, about="": True), Patch(llm, run=answer):
+        with Patch(bot, _kind_of=lambda text, about="": "question"), Patch(llm, run=answer):
             engram = await bot._capture(update(msg), ctx, msg.text, "telegram-text")
         self.assertEqual(notes.read(engram)[0]["asked"], "question")
         self.assertEqual(msg.texts(), ["November 4, at 9am."])
@@ -391,7 +384,7 @@ class TestCaptures(TelegramBase):
 
     async def test_a_voice_question_shows_what_was_heard(self):
         msg = FakeMessage(44)
-        with Patch(bot, _is_question=lambda text, about="": True), \
+        with Patch(bot, _kind_of=lambda text, about="": "question"), \
                 Patch(llm, run=lambda *a, **k: llm.Answer("At 9am.", None, False)):
             await bot._capture(update(msg), context(), "when is the dentist", "telegram-voice")
         self.assertEqual(msg.replies[0], ("🎤 <i>“when is the dentist”</i>", {"parse_mode": "HTML"}))
@@ -410,7 +403,7 @@ class TestCaptures(TelegramBase):
     async def test_a_question_is_not_taken_as_the_answer_to_the_checkin(self):
         messenger.record("checkin", "[[_Seahorse]]", "How was your Sunday?", 55, "abc123")
         msg = FakeMessage(46, "what is on my week?")
-        with Patch(bot, _is_question=lambda text, about="": True), \
+        with Patch(bot, _kind_of=lambda text, about="": "question"), \
                 Patch(llm, run=lambda *a, **k: llm.Answer("Two tasks.", None, False)):
             engram = await bot._capture(update(msg), context(), msg.text, "telegram-text")
         self.assertNotIn("message_id", notes.read(engram)[0])
@@ -419,7 +412,7 @@ class TestCaptures(TelegramBase):
         messenger.record("recommendation", "[[Tastes]]", "Dune Part Two is out. Want it on your list?", 56, "rec456")
         original = FakeMessage(56, "Dune Part Two is out. Want it on your list?", from_user=SimpleNamespace(is_bot=True))
         msg, seen = FakeMessage(47, "is it long?", reply_to_message=original), []
-        with Patch(bot, _is_question=lambda text, about="": seen.append(about) or True), \
+        with Patch(bot, _kind_of=lambda text, about="": seen.append(about) or "question"), \
                 Patch(llm, run=lambda *a, **k: llm.Answer("2h46.", None, False)):
             engram = await bot._capture(update(msg), context(), msg.text, "telegram-text")
         fm = notes.read(engram)[0]
@@ -433,6 +426,42 @@ class TestCaptures(TelegramBase):
         msg = FakeMessage(48, "yes, move it", reply_to_message=original)
         engram = await bot._capture(update(msg), context(), msg.text, "telegram-text")
         self.assertTrue(notes.read(engram)[0]["in_reply_to"].endswith("move the gym to Friday?"))
+
+    async def test_both_saves_then_answers(self):
+        roles = []
+
+        def answer(text, role, *args, **kwargs):
+            roles.append(role)
+            return llm.Answer("The next one is on December 2.", None, False)
+
+        msg, ctx = FakeMessage(49, "I went to the dentist today, when is the next one?"), context()
+        with Patch(bot, _kind_of=lambda text, about="": "both"), Patch(llm, run=answer):
+            engram = await bot._capture(update(msg), ctx, msg.text, "telegram-text")
+        fm = notes.read(engram)[0]
+        self.assertEqual((fm["asked"], fm["state"], fm["confirmation"]), ("question", "pending", "1001"))
+        self.assertEqual(msg.texts(), [telegram_api.capture_text("telegram-text", False, None), "The next one is on December 2."])
+        self.assertEqual(roles, ["question"])
+        self.assertTrue(ctx.job_queue.get_jobs_by_name("integrator"))  # the visit still goes to the notes
+
+    async def test_the_integrator_leaves_a_message_alone_while_it_is_checked(self):
+        msg, seen = FakeMessage(52, "the dentist moved to Friday"), []
+
+        def kind(text, about=""):
+            seen.append(set(agents.CHECKING))
+            return "capture"
+
+        with Patch(bot, _kind_of=kind):
+            engram = await bot._capture(update(msg), context(), msg.text, "telegram-text")
+        self.assertEqual(seen, [{engram.stem}])
+        self.assertEqual(agents.CHECKING, set())
+
+    async def test_a_photo_or_a_voice_note_with_no_text_is_never_checked(self):
+        with Patch(bot, _kind_of=no_ai):
+            engram = await bot._capture(update(FakeMessage(53, "📷 Photo")), context(), "📷 Photo", "telegram-photo")
+            self.assertNotIn("asked", notes.read(engram)[0])
+            untranscribed = "🎤 Voice note with no text\n![[Voice 2026-10-05 1030.ogg]]"
+            engram = await bot._capture(update(FakeMessage(54)), context(), untranscribed, "telegram-voice")
+        self.assertEqual(notes.read(engram)[0]["state"], "pending")
 
 
 class TestFirstConversation(TelegramBase):
@@ -452,7 +481,7 @@ class TestFirstConversation(TelegramBase):
     async def test_a_question_during_the_intro_is_answered_and_moves_nothing(self):
         intro.start()
         ctx, msg = context(), FakeMessage(60, "what is this for?")
-        with Patch(bot, _is_question=lambda text, about="": True), \
+        with Patch(bot, _kind_of=lambda text, about="": "question"), \
                 Patch(llm, run=lambda *a, **k: llm.Answer("I keep your notes.", None, False)):
             engram = await bot._capture(update(msg), ctx, msg.text, "telegram-text")
         self.assertEqual(msg.texts(), ["I keep your notes."])
@@ -636,12 +665,20 @@ class TestButtons(TelegramBase):
             else:
                 self.assertIn(i18n.t("bot.up_to_date", version=bot.__version__), query.edits[0][0])
 
-    async def test_the_fix_question_names_the_capture_by_its_words(self):
+    async def test_the_fix_question_quotes_the_words_before_the_integrator_is_done(self):
         ctx = context()
         engram = await bot._capture(update(FakeMessage(120, "lunch with Ana on Friday")), ctx, "lunch with Ana on Friday", "telegram-text")
-        query = FakeQuery(f"eng|fix|{engram.stem}", FakeMessage(1001, "✓ Saved\n→ Task"))
+        query = FakeQuery(f"eng|fix|{engram.stem}", FakeMessage(1001, "✓ Saved\nIntegrating…"))
         await bot.on_button(SimpleNamespace(callback_query=query), ctx)
         self.assertEqual(query.message.texts()[0], i18n.t("chat.fix_ask", words="lunch with Ana on Friday"))
+
+    async def test_the_fix_question_shows_what_was_saved(self):
+        ctx = context()
+        engram = await bot._capture(update(FakeMessage(120, "lunch with Ana on Friday")), ctx, "lunch with Ana on Friday", "telegram-text")
+        query = FakeQuery(f"eng|fix|{engram.stem}", FakeMessage(1001, "✓ Saved\n→ Task: Lunch with Ana\n→ Ana: lunch on Friday"))
+        await bot.on_button(SimpleNamespace(callback_query=query), ctx)
+        self.assertEqual(query.message.texts()[0],
+                         i18n.t("chat.fix_saved", saved="→ Task: Lunch with Ana\n→ Ana: lunch on Friday"))
         self.assertNotIn(engram.stem, query.message.texts()[0])
         prompt = FakeMessage(1001, query.message.texts()[0], from_user=SimpleNamespace(is_bot=True))
         reply = FakeMessage(121, "it is on Saturday", reply_to_message=prompt)

@@ -55,6 +55,7 @@ inspires: ["[[Side Project]]"]
 | `due` | tasks with a fixed date | `2026-01-15` |
 | `planned` | tasks | the day {{user}} chose to do it, such as `2026-01-15`. It is not a deadline. Code puts the task on that day |
 | `when` | experiences | the day it happened, `YYYY-MM-DD`. `YYYY-MM` when only the month is known. Empty when it happened long ago or the date is not known |
+| `event` | tasks with `due` | `true` when the task happens on its day and is not a deadline, such as an appointment, a flight, a show or a meeting. Its reminders only say the day, and code sets `done: true` when the day passes |
 | `repeat` | tasks that repeat | a value from the block above |
 | `last_done` | tasks that repeat | when the last occurrence was done. Set by code |
 | `postponed` | tasks | how many times a task with no due date left a week unfinished. Set by code only. At three, the Planner asks about it |

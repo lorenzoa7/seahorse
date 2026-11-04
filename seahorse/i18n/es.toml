@@ -3,7 +3,6 @@ whisper = "es"
 days_short = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 days_long = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 week_words = ["semana", "week", "calendario", "agenda"]
-question_words = ["quién", "quien", "qué", "que", "cuál", "cual", "cuándo", "cuando", "dónde", "donde", "cómo", "como", "cuánto", "por qué", "me recuerdas", "dime", "muéstrame", "tengo", "lista", "resume"]
 day_words = ["día", "dia", "hoy", "day", "today"]
 
 [capture]
@@ -92,6 +91,7 @@ notes_gave_up = "⚠️ No pude leer estas notas después de {tries} intentos: {
 
 [reminder]
 due = "Vence {when}, {date}"
+event = "Es {when}, {date}"
 today = "hoy"
 tomorrow = "mañana"
 date_format = "%d/%m"
@@ -170,7 +170,7 @@ active = "Activos"
 
 [chat]
 # The bot in a conversation: help, commands, photos and files, voice notes, edits and errors.
-help = "Soy Seahorse, tu segundo cerebro 🌊\n• Envíame lo que sea: una idea, una tarea, una película para ver, una foto, un archivo, un lugar o un audio. Lo pongo en el lugar correcto de tus notas.\n• Hazme una pregunta. Respondo con tus notas o con la web.\n• Envía \"semana\" u \"hoy\" para ver tu plan.\n• Para cambiar algo que enviaste, edita tu mensaje o toca ✏️ Corregir en mi respuesta.\n• También escribo primero: un resumen cada mañana, un recordatorio antes de una fecha límite y, a veces, una pregunta o una idea.\n\nComandos:\n/now – una tarea para el tiempo que tienes\n/status – lo que espera y lo que me dejó con dudas\n/integrate – pone ahora en tus notas lo que espera\n/plan – planifica de nuevo esta semana\n/retro – esta semana en una imagen. /retro semana pasada – la semana anterior\n/settings – tu configuración, y cómo cambiarla\n/intro – responde de nuevo las primeras preguntas\n/update – instala la nueva versión de Seahorse\n/help – este mensaje"
+help = "Soy Seahorse, tu segundo cerebro 🌊\n• Envíame lo que sea: una idea, una tarea, una película para ver, una foto, un archivo, un lugar o un audio. Lo pongo en el lugar correcto de tus notas.\n• Hazme una pregunta. Respondo con tus notas o con la web.\n• Envía \"semana\" u \"hoy\" para ver tu plan.\n• Para cambiar algo que enviaste, edita tu mensaje o toca ✏️ Corregir en mi respuesta.\n• También escribo primero: un resumen cada mañana, un recordatorio antes de una fecha límite y, a veces, una pregunta o una idea.\n\nComandos:\n/now – una tarea para el tiempo que tienes\n/status – lo que espera y lo que me dejó con dudas\n/integrate – pone ahora en tus notas lo que espera\n/plan – planifica de nuevo esta semana\n/retro – esta semana en una imagen. /retro semana pasada – la semana anterior\n/settings – tu configuración, y cómo cambiarla\n/pause – pausa los resúmenes, los recordatorios y las conversaciones\n/resume – vuelve después de una pausa\n/intro – responde de nuevo las primeras preguntas\n/update – instala la nueva versión de Seahorse\n/help – este mensaje"
 unknown_command = "No conozco ese comando. Envía /help para ver los comandos."
 menu_help = "Qué hace Seahorse y sus comandos"
 menu_now = "Una tarea para el tiempo que tienes"
@@ -179,6 +179,8 @@ menu_integrate = "Pone ahora en tus notas lo que espera"
 menu_plan = "Planifica de nuevo esta semana"
 menu_retro = "Esta semana en una imagen"
 menu_settings = "Tu configuración, y cómo cambiarla"
+menu_pause = "Pausa los resúmenes, los recordatorios y las conversaciones"
+menu_resume = "Vuelve después de una pausa"
 menu_intro = "Responde de nuevo las primeras preguntas"
 menu_update = "Instala la nueva versión"
 status_unclear = "Tengo dudas sobre estos. Responde a mi pregunta debajo de cada uno, o envía el detalle que falta:"
@@ -190,6 +192,7 @@ plan_failed = "No pude planificar la semana ahora. Tu semana quedó como estaba.
 integrate_failed = "Algo salió mal al poner tus mensajes en tus notas. Para ver la causa, ejecuta seahorse doctor en tu computadora."
 update_unknown = "No pude ver si hay una versión nueva ahora. Inténtalo más tarde."
 fix_ask = "¿Qué debo cambiar en “{words}”?\nResponde a este mensaje."
+fix_saved = "✏️ ¿Qué guardé mal?\n{saved}\nResponde a este mensaje."
 already_done = "Ya está hecho ✓"
 forwarded = "Reenviado de {name}:"
 photo = "📷 Foto"
@@ -455,7 +458,6 @@ gift_words = ["regalo", "obsequio"]
 birthday_soon = "🎂 El cumpleaños de {name} es el {day}."
 birthday_gift = "Regalo: {task}."
 birthday_today = "🎂 Hoy es el cumpleaños de {name}."
-suggestion = "✉️ Un mensaje para {name}. Tócalo para copiarlo:"
 reconnect = "Hace {days} que no hablas con {name}. ¿Quieres llamar el {day}?"
 day = "1 día"
 days = "{count} días"
@@ -592,3 +594,12 @@ work_words = ["trabajo", "trabajar", "trabaj", "oficina", "empleo"]
 morning_words = ["mañana", "temprano"]
 afternoon_words = ["tarde"]
 evening_words = ["noche", "madrugada"]
+
+[pause]
+offer = "Hace una semana que no me envías nada. ¿Quieres que haga una pausa?"
+pause_button = "⏸️ Pausar"
+go_button = "Continuar"
+paused = "⏸️ En pausa. Ahora no empiezo nada: ni resumen, ni recordatorios, ni conversaciones. Lo que envíes, lo guardo y lo respondo igual. Para volver, envía /resume."
+already = "Ya estoy en pausa. Para volver, envía /resume."
+resumed = "▶️ Volví. El resumen, los recordatorios y las conversaciones vuelven a la hora de siempre. Para planificar esta semana, envía /plan."
+not_paused = "No estoy en pausa."

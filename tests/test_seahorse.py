@@ -26,7 +26,7 @@ os.environ.update({
 
 from seahorse import (agents, companion, config, i18n, lint, messenger, notes, tasks, telegram_api,  # noqa: E402
                       vault, week, week_image)
-from seahorse.bot import asks_for_day, asks_for_week, looks_like_question  # noqa: E402
+from seahorse.bot import asks_for_day, asks_for_week  # noqa: E402
 
 TZ = config.TIMEZONE
 
@@ -324,10 +324,20 @@ class TestBotTexts(Base):
         self.assertTrue(asks_for_day("today?"))
         self.assertFalse(asks_for_week("this week I need to call the bank"))
 
-    def test_question_detection(self):
-        self.assertTrue(looks_like_question("when is the car tax due?"))
-        self.assertTrue(looks_like_question("what do I have today"))
-        self.assertFalse(looks_like_question("pay the car tax by the 15th"))
+    def test_the_kind_of_a_message(self):
+        from types import SimpleNamespace
+        from seahorse import bot, llm
+        answers, prompts = iter(["question", "Both.", "capture", "maybe", ""]), []
+        old = llm.run
+        try:
+            llm.run = lambda request, *a, **k: prompts.append(request) or SimpleNamespace(text=next(answers), error=False)
+            kinds = [bot._kind_of("when is the dentist?", about="Seahorse asked this") for _ in range(5)]
+            self.assertEqual(kinds, ["question", "both", "capture", "capture", "capture"])
+            self.assertIn("Seahorse asked this", prompts[0])
+            llm.run = lambda *a, **k: SimpleNamespace(text="question", error=True)
+            self.assertEqual(bot._kind_of("when is the dentist?"), "capture")  # a failure files it: nothing is lost
+        finally:
+            llm.run = old
 
     def test_results_of_the_integrator(self):
         text = "2026-10-05 0814 => Task: eye doctor\n`2026-10-05 0815 2 => ? Task or idea?`\nother line"

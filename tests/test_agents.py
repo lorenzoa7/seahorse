@@ -128,6 +128,19 @@ class TestIntegrator(AgentBase):
         self.assertEqual(vault.engrams("pending"), [])
         self.assertIsNone(agents.integrator())  # safe to call again
 
+    def test_a_capture_that_the_bot_checks_waits(self):
+        checked = self.capture("when is the dentist?", 10)
+        other = self.capture("buy milk", 5)
+        self.integrate_all()
+        agents.CHECKING.add(checked)
+        try:
+            agents.integrator()
+        finally:
+            agents.CHECKING.discard(checked)
+        listed = [LISTED.findall(text) for _, text in self.prompts if "## Task: Integrator" in text]
+        self.assertEqual([[p.rsplit("/", 1)[1][:-3] for p in x] for x in listed], [[other]])
+        self.assertEqual([p.stem for p in vault.engrams("pending")], [checked])
+
     def test_a_batch_with_a_capture_left_behind_stops_the_loop(self):
         for i in range(7):
             self.capture(f"capture {i}", 30 - i)
