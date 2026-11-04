@@ -2,6 +2,11 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.5.1
+
+Better:
+- **Messages that are easy to read.** Every message that a model writes for you follows the same rules: one idea per line, a list with "•" for two or more things, and a blank line between the parts. A list of movies, tasks or options no longer comes as one long sentence with commas. The summary of a research can have line breaks too.
+
 ## 1.5.0
 
 New:

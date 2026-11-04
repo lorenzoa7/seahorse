@@ -347,6 +347,18 @@ class TestIntegrator(AgentBase):
                                  date_example=week_image.day_month(monday))
         self.assertIn(week_image.day_month(monday), planner)  # a value of the agent wins over the one of now
 
+    def test_every_message_for_the_user_follows_the_same_rules_of_form(self):
+        config.LANGUAGE = "pt-BR"
+        try:
+            for name in ("question", "companion", "people", "integrator"):
+                text = llm.prompt(name, **agents.moment())
+                self.assertIn(f"How to write a message that {config.USER_NAME} reads on Telegram", text, name)
+                self.assertIn("with the words in Brazilian Portuguese:", text, name)
+                self.assertIn("• Spirited Away (2001), animation · Netflix", text, name)
+                self.assertNotIn("$style", text, name)
+        finally:
+            config.LANGUAGE = "en"
+
 
 class TestAlerts(AgentBase):
     def test_alerts_wait_for_the_end_of_the_quiet_hours(self):

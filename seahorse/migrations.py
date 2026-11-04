@@ -619,3 +619,37 @@ def _to_1_5_0() -> None:
 
 
 MIGRATIONS.append(("1.5.0", _to_1_5_0))
+
+
+# 1.5.1: every message is easy to read on a phone, and a queue item can have line breaks.
+LISTS_LINE = ("- Lists, never prose. One item per line, starting with `• `. No greeting, no transition or closing "
+              "sentences, no exclamation marks.")
+READABLE_1_5_1 = ("- Every message is easy to read on a phone. One idea per line, with a line break after each sentence, "
+                  "and never a long paragraph. Two or more things of the same kind, such as movies, tasks or options, are "
+                  "a list: one item per line, starting with `• `, never a chain of commas. One blank line between the "
+                  "parts of a message.")
+QUEUE_LINE = "Agents that find something worth saying leave the message ready in [[Queue]]."
+QUEUE_BREAKS_1_5_1 = "Each item is one line of the file: `\\n` in its message marks a line break."
+
+
+def rules_1_5_1_text(text: str, fill=lambda s: s) -> str:
+    """The changes of 1.5.1 in the text of `_MESSENGER.md`. A change that is there already does nothing."""
+    return agents_1_3_0_text(text, [
+        (LISTS_LINE, f"{READABLE_1_5_1}\n{LISTS_LINE}", "## Form", READABLE_1_5_1),
+        (QUEUE_LINE, f"{QUEUE_LINE} {QUEUE_BREAKS_1_5_1}", "## Queue", QUEUE_BREAKS_1_5_1),
+    ], fill)
+
+
+def _to_1_5_1() -> None:
+    """The rule about messages that are easy to read, and line breaks in the queue."""
+    from . import vault
+    path = config.SYSTEM / MESSENGER_RULES
+    if not path.exists():
+        return
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    new = rules_1_5_1_text(text, lambda s: vault.fill(s, date.today()))
+    if new != text:
+        path.write_bytes(new.encode("utf-8"))
+
+
+MIGRATIONS.append(("1.5.1", _to_1_5_1))

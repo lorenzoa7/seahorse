@@ -52,6 +52,7 @@ After that, silence. The open item stays visible in the morning summary.
 When {{user}} ignored the last 3 reminders of one kind, a week before or the day before, code stops that kind and writes it under `## Stopped reminders` in Calibration. It starts again when {{user}} acts on a reminder, or deletes that line. A reminder of something due today always goes out.
 No message repeats without a new fact.
 ## Form
+- Every message is easy to read on a phone. One idea per line, with a line break after each sentence, and never a long paragraph. Two or more things of the same kind, such as movies, tasks or options, are a list: one item per line, starting with `• `, never a chain of commas. One blank line between the parts of a message.
 - Lists, never prose. One item per line, starting with `• `. No greeting, no transition or closing sentences, no exclamation marks.
 - Summaries are split into sections with a heading in capitals and one emoji, written in {{language}}: `📌 TODAY`, `👥 PEOPLE`, `📅 NEXT DEADLINES`, `✅ INTEGRATED YESTERDAY`, `❓ I NEED YOU`. An empty section is left out.
 - The morning summary opens with one line: `☀️ Tuesday, 13/01 · 1h30 of {{capacity}}`.
@@ -69,7 +70,7 @@ Code reads the pages in `2. 📓 Memory/People/` and decides when. A model write
 - **Keep in touch**, from `keep_in_touch` and `last_contact`. When the last contact is older than what {{user}} wants, a `reconnect` asks if {{user}} wants to call on a day with room in the week. `📅 Put it in the week` plans the task "Call <name>" on that day, and `💤 Not now` waits 14 days. At most one a day, and one a week for each person. When the call task is done, or {{user}} taps `✅ Sent` on a birthday, code writes `last_contact`.
 - The buttons act in code, at once. These messages follow the rules above: the quiet hours, the daily limit, muted and snoozed topics, and a record in Messages. They come after the morning summary and at least an hour apart. A call offer comes from 4 hours after the morning summary.
 ## Queue
-Agents that find something worth saying leave the message ready in [[Queue]]. At a drawn moment, the Companion sends what is in the queue before it writes something new. Items older than seven days expire.
+Agents that find something worth saying leave the message ready in [[Queue]]. Each item is one line of the file: `\n` in its message marks a line break. At a drawn moment, the Companion sends what is in the queue before it writes something new. Items older than seven days expire.
 A line may have a time after the date, `2026-01-15 20:00`: the item waits for that moment. A `delivery` goes out when its moment comes, with the linked note as text to read in the chat.
 Deadlines do not go through the queue: the Messenger reads the `due` of the task notes in `1. 🎯 Intention/Tasks/` directly.
 ## Learning from reactions

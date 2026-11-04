@@ -172,6 +172,21 @@ class TestDeliveries(Fakes):
         self.assertEqual([(m.kind, m.source) for m in messenger.messages()], [("delivery", "[[Torterra cards]]")])
         self.assertIn("- [x] 2026-10-05 10:00 · delivery", config.QUEUE.read_text(encoding="utf-8"))
 
+    def test_a_queue_item_can_have_line_breaks(self):
+        write(config.QUEUE, "---\ntype: log\n---\n"
+                            "- [ ] 2026-10-05 10:00 · delivery · high · Three bundles under R$ 50: \\n\\n• Box · R$ 40\\n"
+                            "• Tin · R$ 45 · [[Torterra cards]]\n")
+        self.assertEqual(messenger._deliver(self.moment), "delivery about [[Torterra cards]]")
+        self.assertTrue(self.sent[0]["text"].startswith(
+            "🔎 Three bundles under R$ 50:\n\n• Box · R$ 40\n• Tin · R$ 45\n\n<b>Torterra cards</b>"))
+        logged = [line for line in config.MESSAGES.read_text(encoding="utf-8").splitlines() if "· delivery ·" in line]
+        self.assertEqual(len(logged), 1)
+        self.assertIn("R$ 50: • Box · R$ 40 • Tin", logged[0])  # one line in the log
+
+    def test_the_text_of_a_queue_item(self):
+        self.assertEqual(messenger.queue_text(" Two ideas: \\n• one \\n• two "), "Two ideas:\n• one\n• two")
+        self.assertEqual(messenger.queue_text("No break here."), "No break here.")
+
     def test_the_vault_name_for_obsidian_comes_from_the_settings(self):
         with setting("OBSIDIAN_VAULT", "My Brain"):
             query = parse_qs(urlparse(messenger.obsidian_link(self.note)).fragment)
@@ -509,6 +524,25 @@ class TestMigration(Base):
             self.assertEqual((config.SYSTEM / name).read_text(encoding="utf-8"),
                              vault.fill((self.SYSTEM / name).read_text(encoding="utf-8"), self.today), name)
         self.assertIn(("1.5.0", migrations._to_1_5_0), migrations.MIGRATIONS)
+
+    def test_1_5_1_adds_the_rule_of_readable_messages(self):
+        new = (self.SYSTEM / "_MESSENGER.md").read_text(encoding="utf-8")
+        old = new.replace(migrations.READABLE_1_5_1 + "\n", "", 1).replace(" " + migrations.QUEUE_BREAKS_1_5_1, "", 1)
+        self.assertNotIn("easy to read on a phone", old)
+        self.assertEqual(migrations.rules_1_5_1_text(old), new)
+        self.assertEqual(migrations.rules_1_5_1_text(new), new)  # safe to run twice
+        write(config.SYSTEM / "_MESSENGER.md", vault.fill(old, self.today))
+        migrations._to_1_5_1()
+        self.assertEqual((config.SYSTEM / "_MESSENGER.md").read_text(encoding="utf-8"), vault.fill(new, self.today))
+        self.assertIn(("1.5.1", migrations._to_1_5_1), migrations.MIGRATIONS)
+
+    def test_1_5_1_keeps_a_form_section_that_the_user_changed(self):
+        new = (self.SYSTEM / "_MESSENGER.md").read_text(encoding="utf-8")
+        mine = new.replace(migrations.READABLE_1_5_1 + "\n", "", 1).replace(migrations.LISTS_LINE, "- Lists for me.", 1)
+        text = migrations.rules_1_5_1_text(mine)
+        self.assertIn("- Lists for me.\n", text)
+        form = text.split("## Form\n", 1)[1].split("\n## ", 1)[0]
+        self.assertTrue(form.endswith("\n" + migrations.READABLE_1_5_1))
 
     def test_the_code_and_the_template_say_the_same_about_stopped_reminders(self):
         template = vault.fill((self.SYSTEM / "_Messenger" / "Calibration.md").read_text(encoding="utf-8"), self.today)

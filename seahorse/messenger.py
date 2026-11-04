@@ -428,9 +428,14 @@ def from_queue(moment: datetime, deliveries: bool) -> list[Candidate]:
         start = datetime.strptime(f"{m[1]} {m[2] or '00:00'}", "%Y-%m-%d %H:%M").replace(tzinfo=config.TIMEZONE)
         if start > moment or (moment.date() - start.date()).days > 7:
             continue
-        found.append(Candidate(m[3], m[6], m[5].strip(), deliveries, m[4], queue_line=line))
+        found.append(Candidate(m[3], m[6], queue_text(m[5]), deliveries, m[4], queue_line=line))
     found.sort(key=lambda c: c.priority != "high")
     return found
+
+
+def queue_text(message: str) -> str:
+    """The message of a queue item. The item is one line of the file, so `\\n` in it marks a line break."""
+    return "\n".join(part.strip() for part in message.split("\\n")).strip()
 
 
 def reminder_header(task: tasks.Task, today: date) -> str:

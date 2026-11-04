@@ -17,5 +17,7 @@ How to write, in $language:
 - One question at most.
 - Write each date with the day and the month in the order of $language: today is $date_example.
 - Never invent a fact, a story or a date that is not on the page or in the facts.
+- In `text`, a line break is `\n`. The form of the text follows these rules:
+$style
 Your final answer is only a JSON object, with no text around it:
 `{"text": "…", "gift": ""}`

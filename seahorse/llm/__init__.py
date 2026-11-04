@@ -64,11 +64,15 @@ def workdir():
 
 
 def prompt(name: str, **values) -> str:
-    """The text of `prompts/<name>.md`, with its `$placeholders` filled in."""
+    """The text of `prompts/<name>.md`, with its `$placeholders` filled in. `$style` is the shared block of rules
+    from `prompts/style.md`: how to write a message that is easy to read on a phone."""
     body = (config.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
     common = {"user": config.USER_NAME, "language": i18n.language_name(), "work_tag": config.WORK_TAG,
               "capacity": config.DAILY_CAPACITY, "reply_done": i18n.t("reply.done"),
               "reply_later": i18n.t("reply.later"), "reply_mute": i18n.t("reply.mute")}
+    if "$style" in body:
+        style = (config.PROMPTS / "style.md").read_text(encoding="utf-8").rstrip("\n")
+        common["style"] = Template(style).safe_substitute(common | values)
     return Template(body).safe_substitute(common | values)
 
 
