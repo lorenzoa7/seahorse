@@ -221,6 +221,11 @@ class TestLongMessages(unittest.TestCase):
         self.assertEqual(telegram_api.split("x" * 9000, 4000), ["x" * 4000, "x" * 4000, "x" * 1000])
         self.assertEqual(telegram_api.split("short"), ["short"])
 
+    def test_a_model_list_in_markdown_gets_bullets(self):
+        self.assertEqual(telegram_api.tidy("Games:\n\n* Disco Elysium\n  - Keeper\n+ **Hades**\n• Vaesen"),
+                         "Games:\n\n• Disco Elysium\n• Keeper\n• Hades\n• Vaesen")
+        self.assertEqual(telegram_api.tidy("-\n---\n10 - 2 = 8\n*not a list*"), "-\n---\n10 - 2 = 8\n*not a list*")
+
 
 class TestWhatAMessageAnswers(Base):
     def setUp(self):
@@ -381,6 +386,13 @@ class TestCaptures(TelegramBase):
         self.assertEqual(msg.texts(), ["November 4, at 9am."])
         self.assertEqual(calls, [("question", True)])  # the answer may search the web
         self.assertEqual(ctx.bot_data["session"], "s1")
+
+    async def test_an_answer_in_markdown_goes_out_with_bullets(self):
+        msg, ctx = FakeMessage(44, "send my games"), context()
+        reply = llm.Answer("🎮 Your games:\n\n* **Keeper**\n* Mouthwashing", "s1", False)
+        with Patch(bot, _kind_of=lambda text, about="": "question"), Patch(llm, run=lambda *a, **k: reply):
+            await bot._capture(update(msg), ctx, msg.text, "telegram-text")
+        self.assertEqual(msg.texts(), ["🎮 Your games:\n\n• Keeper\n• Mouthwashing"])
 
     async def test_a_voice_question_shows_what_was_heard(self):
         msg = FakeMessage(44)

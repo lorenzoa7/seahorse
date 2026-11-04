@@ -444,7 +444,7 @@ async def _answer(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str,
     if answer.error or not answer.text:
         await message.reply_text(i18n.t("bot.answer_failed"))
         return
-    for piece in telegram_api.split(answer.text):
+    for piece in telegram_api.split(telegram_api.tidy(answer.text)):
         await message.reply_text(piece, disable_web_page_preview=True)
 
 

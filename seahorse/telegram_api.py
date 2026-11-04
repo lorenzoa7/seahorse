@@ -1,6 +1,7 @@
 """Send and edit Telegram messages over the HTTP API. The agents and the timers use it, outside the bot."""
 import html
 import logging
+import re
 import threading
 from pathlib import Path
 
@@ -114,6 +115,15 @@ def quote(text: str) -> str:
     return f"<i>“{html.escape(text)}”</i>"
 
 
+MARKDOWN_ITEM = re.compile(r"(?m)^[ \t]*[*+-][ \t]+(?=\S)")  # a list item in markdown, such as "* Dune" or "- Dune"
+
+
+def tidy(text: str) -> str:
+    """A plain-text message that a model wrote, as Seahorse sends it: each list item starts with "•", and no "**"
+    is left around words. Models write markdown out of habit, and Telegram shows it as it is."""
+    return MARKDOWN_ITEM.sub("• ", text).replace("**", "")
+
+
 def split(text: str, limit: int = LIMIT) -> list[str]:
     """Cuts a long text into pieces that fit in one Telegram message. A cut falls between paragraphs, else between
     lines, else between words, and only in the middle of a word when a word is longer than a whole message."""
@@ -224,7 +234,6 @@ def wait_for_first_message(token: str, timeout: int = 300) -> int | None:
 
 
 # Readable messages: Telegram HTML, cut at paragraphs, with link buttons. A vault note becomes text to read here.
-import re  # noqa: E402 - kept with the code that uses it, at the end of the file
 
 HTML_LIMIT = 3800  # Telegram takes 4096 characters. The rest is room for tags that close and open again at a cut.
 TAG = re.compile(r"<(/?)([a-z]+)\b[^>]*>")

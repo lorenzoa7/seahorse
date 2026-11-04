@@ -503,8 +503,9 @@ def send(c: Candidate, text: str, buttons: list[tuple[str, str]], moment: dateti
          html_text: str | None = None, links: list[tuple[str, str]] | None = None) -> bool:
     """Sends, records it in Messages and, if it came from the queue, marks the item as sent. With `html_text`, that
     goes as Telegram HTML, with `links` as link buttons; `text` is still what Messages records. A message that
-    comes back on a schedule starts with its emoji, so the user tells it apart at a glance."""
-    text, html_text = marked(c.kind, text), (marked(c.kind, html_text) if html_text else html_text)
+    comes back on a schedule starts with its emoji, so the user tells it apart at a glance. A list item in markdown
+    becomes a "•" item."""
+    text, html_text = marked(c.kind, telegram_api.tidy(text)), (marked(c.kind, html_text) if html_text else html_text)
     tg_id = telegram_api.send_html(html_text, buttons, links) if html_text else telegram_api.send(text, buttons)
     if tg_id is None:
         return False

@@ -2,6 +2,12 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.5.2
+
+Fixed:
+- **No wrong count above a list.** A list no longer starts with the number of its items. The model wrote the number before the list, so the number was sometimes wrong.
+- **Lists always have "•".** When a model writes a list with "*" or "-", Seahorse changes it to "•" before it sends the message, and removes "**".
+
 ## 1.5.1
 
 Better:

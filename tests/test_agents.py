@@ -355,6 +355,7 @@ class TestIntegrator(AgentBase):
                 self.assertIn(f"How to write a message that {config.USER_NAME} reads on Telegram", text, name)
                 self.assertIn("with the words in Brazilian Portuguese:", text, name)
                 self.assertIn("• Spirited Away (2001), animation · Netflix", text, name)
+                self.assertIn("Do not write how many items it has.", text, name)  # a model counts before it lists
                 self.assertNotIn("$style", text, name)
         finally:
             config.LANGUAGE = "en"

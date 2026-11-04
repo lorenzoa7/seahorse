@@ -183,6 +183,11 @@ class TestDeliveries(Fakes):
         self.assertEqual(len(logged), 1)
         self.assertIn("R$ 50: • Box · R$ 40 • Tin", logged[0])  # one line in the log
 
+    def test_a_list_in_markdown_goes_out_with_bullets(self):
+        c = messenger.Candidate("connection", "[[Games]]", None, False, "normal")
+        self.assertTrue(messenger.send(c, "Two games on sale:\n* **Keeper**\n- Mouthwashing", [], self.moment, "abc123"))
+        self.assertEqual(self.sent[0]["text"], "Two games on sale:\n• Keeper\n• Mouthwashing")
+
     def test_the_text_of_a_queue_item(self):
         self.assertEqual(messenger.queue_text(" Two ideas: \\n• one \\n• two "), "Two ideas:\n• one\n• two")
         self.assertEqual(messenger.queue_text("No break here."), "No break here.")
