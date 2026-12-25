@@ -1,0 +1,36 @@
+# Publishes a GitHub release when a pull request with a new version is merged into main.
+# The version is `__version__` in seahorse/__init__.py, and the notes are its section in CHANGELOG.md.
+# When that version has a release already, it does nothing. It can also run by hand, on main.
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          file() { gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/$1?ref=$SHA"; }
+          version=$(file seahorse/__init__.py | sed -n 's/^__version__ = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p')
+          if [ -z "$version" ]; then echo "No version in seahorse/__init__.py"; exit 1; fi
+          released=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$released"; then echo "v$version has a release already"; exit 0; fi
+          file CHANGELOG.md | awk -v title="## $version" '$0 == title {on = 1; next} /^## / {on = 0} on' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "No notes for $version in CHANGELOG.md"; exit 1; fi
+          gh release create "v$version" --repo "$REPO" --target "$SHA" --title "$version" --notes-file notes.md
