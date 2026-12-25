@@ -205,6 +205,41 @@ class TestConnectToServer(unittest.TestCase):
             self.assertEqual(said[-1], text)
 
 
+class TestRoutineStep(unittest.TestCase):
+    """The setup asks how to measure tasks, and then only for the limit of that measure."""
+
+    def routine(self, measure: str, language: str) -> tuple[dict, list[str]]:
+        settings, asked = copy.deepcopy(config.DEFAULTS), []
+        answers = {"measure_ask": measure, "quiet_ask": "no", "points_ask": "5", "capacity_ask": "3h", "morning_ask": "09:00"}
+
+        def choose(name, options, default=None):
+            asked.append(name)
+            self.assertIn(answers[name], options)
+            self.assertNotIn("", options.values())
+            return answers[name]
+
+        def ask(name, default="", validate=None, **values):
+            asked.append(name)
+            self.assertTrue(setup._t(name))
+            self.assertIs(validate(answers[name]), True)
+            self.assertIsInstance(validate("many"), str)  # the text that says how to write it
+            return answers[name]
+        with mock.patch.object(setup, "_choose", choose), mock.patch.object(setup, "_ask", ask), \
+                mock.patch.object(setup, "_title", lambda *a, **k: None), mock.patch.object(setup, "_save", lambda *a: None), \
+                mock.patch.object(config, "LANGUAGE", language):
+            setup._routine(settings)
+        return settings["week"], asked
+
+    def test_points_or_hours(self):
+        for language in ("en", "pt-BR", "es"):
+            week, asked = self.routine("points", language)
+            self.assertEqual((week["measure"], week["daily_points"]), ("points", 5))
+            self.assertEqual(asked, ["measure_ask", "points_ask", "morning_ask", "quiet_ask"])
+            week, asked = self.routine("hours", language)
+            self.assertEqual((week["measure"], week["daily_capacity"]), ("hours", "3h"))
+            self.assertEqual(asked, ["measure_ask", "capacity_ask", "morning_ask", "quiet_ask"])
+
+
 class TestSetupHelpers(unittest.TestCase):
     def test_paths_for_the_shell_of_the_server(self):
         self.assertEqual(setup.shell_path("~/seahorse-vault"), '"$HOME"/seahorse-vault')

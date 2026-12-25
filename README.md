@@ -18,7 +18,7 @@ Seahorse is that kind of second brain. It is an agent that learns who you are, c
 
 - **You talk to it.** Send a text or a voice note on Telegram, or write a note in Obsidian.
 - **It organizes your life.** It puts each message in one of [four areas](#the-four-areas), and links it to what you told it before.
-- **It plans your week.** Tasks fit in your free hours. A task that you do not do moves to the next free day.
+- **It plans your week.** Every morning it looks at where you are and what is going on, and keeps only the tasks that make sense that day. You choose the limit of a day: free hours, or points of effort.
 - **It talks to you first.** It asks about your day, tells you about new releases that you would like, and reminds you of real deadlines.
 - **It remembers people.** It keeps the stories of the people in your life. It brings them back before a birthday, before you meet someone, and when someone important has been quiet for too long.
 - **It helps you start.** Tell it "I have 30 minutes". It picks one task that fits, says why, and later asks if you finished.

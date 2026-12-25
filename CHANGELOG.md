@@ -7,7 +7,7 @@ Each version is also a GitHub release. The bot sends these notes when a new vers
 New:
 - **The plan follows your life.** Every morning Seahorse looks at how your life is now: where you are, what is going on, how your days are and what you can really do. Then it decides which tasks make sense today and in the next days, and which ones wait. It keeps what it understood in the new note `Situation` in Identity, which you can read and edit.
 - **It reacts when something changes.** Tell Seahorse that you are ill, that you have guests, that the car broke or that you are away, and it makes the plan again at once and tells you what moved and why.
-- **Points in place of hours.** A task can have an effort from 1 to 3 points, and a day holds a few points, 4 by default. Tell Seahorse "count tasks in points, 4 a day", or stay with hours, as before. `/settings` shows it.
+- **Points in place of hours.** A task can have an effort from 1 to 3 points, and a day holds a few points, 4 by default. Tell Seahorse "count tasks in points, 4 a day", or stay with hours, as before. The setup asks it too, and `/settings` shows it.
 
 Better:
 - **No more tasks pushed from day to day.** A task that you did not do no longer moves to the next day at midnight only because there is room. A day can have less room than the others, down to none.

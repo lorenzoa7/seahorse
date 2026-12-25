@@ -20,7 +20,7 @@ flowchart LR
 | **Companion** | 1 to 4 times a day, and each morning about yesterday | Asks about your day, tells you about releases and news you would like, asks about quiet projects and stuck tasks |
 | **Messenger** | Every 10 minutes | Sends deadline reminders, the research that you asked for, and messages about people: a birthday, someone you want to keep in touch with. A person that you meet today is a line of the morning summary. At most 5 messages a day that you did not ask for. Never in your quiet hours |
 | **Retrospective** | Sunday, before the Planner | Sends your week in one image, with one pattern and the change that it makes next week |
-| **Planner** | Sunday | Makes the next week from your tasks and your free hours |
+| **Planner** | Sunday | Makes the next week from your tasks, how your life is now, and your free hours or points |
 | **Observer** | Sunday | Finds patterns and updates Identity |
 | **Reviewer** | Each night | Fixes errors, merges duplicates, and checks each note against its sources |
 
