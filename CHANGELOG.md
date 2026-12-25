@@ -2,6 +2,11 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.6.2
+
+Better:
+- **Your questions use less of your plan.** The middle model answers them again, now with more thought than before 1.6.1. With the rules of 1.6.1, its answers are about as good as those of the deepest model, for less.
+
 ## 1.6.1
 
 Better:

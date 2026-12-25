@@ -36,13 +36,13 @@ def safe_env(keep: set[str]) -> dict[str, str]:
 MODELS_FILE = config.STATE / "models.json"  # tier → the model that ran last, for /status
 _models_lock = threading.Lock()
 
-# Role → (tier, effort). "fast" is for one-line jobs, "deep" for the weekly planning, the patterns, and the
-# questions of the user: what is worth telling, or what to suggest, is a judgment.
+# Role → (tier, effort). "fast" is for one-line jobs, "deep" for the weekly planning and the patterns.
+# A question takes more than "low": what is worth telling, or what to suggest, is a judgment.
 ROLES = {
     "classify": ("fast", "low"),
     "phrase": ("fast", "low"),
     "now": ("fast", "low"),
-    "question": ("deep", "low"),
+    "question": ("standard", "medium"),
     "morning": ("standard", "low"),
     "fix": ("standard", "low"),
     "retro": ("standard", "low"),
