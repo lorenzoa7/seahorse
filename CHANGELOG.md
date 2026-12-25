@@ -2,6 +2,16 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.6.1
+
+Better:
+- **Short answers that choose.** When you ask for something that needs judgment, such as "what happened that I can tell my family?" or "what can I do tonight?", Seahorse compares what it found and sends only the best, three at most, each with the detail that makes it worth it. A list that you ask for, such as your movies, still comes complete.
+- **The deepest model answers your questions**, in place of the middle one. To go back, or to save the limits of your plan, set `deep` in `[ai.models]`.
+- **The newest models.** Seahorse now keeps the Claude Code on its machine up to date, once a day and at each start, because an old one stays on old models. `/status` shows the models that ran last.
+
+Fixed:
+- An answer no longer comes with a note such as "I am reading your journal", or with only that note.
+
 ## 1.6.0
 
 New:

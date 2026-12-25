@@ -424,6 +424,30 @@ async def _typing(chat):
         task.cancel()
 
 
+ANSWER = re.compile(r"<answer>(.*?)(?:</answer>|\Z)", re.S)
+
+
+def _final(text: str) -> str | None:
+    """What the model wrote for the user, between its <answer> tags. None without them: the text can then be only
+    a note such as "I am reading your journal"."""
+    found = [part.strip() for part in ANSWER.findall(text) if part.strip()]
+    return found[-1] if found else None
+
+
+def _ask_ai(request: str, session: str | None) -> llm.Answer:
+    """One question to the AI. `text` of the result is only the answer for the user."""
+    answer = llm.run(request, "question", session=session, max_turns=40, timeout=600, web=True)
+    if answer.error or not answer.text:
+        return answer
+    final = _final(answer.text)
+    if final is None and answer.session and config.PROVIDER == "claude":  # the same session, once: it read the notes
+        again = llm.run(llm.prompt("question_again"), "question", session=answer.session, max_turns=10, timeout=180)
+        if not again.error and again.text:
+            answer, final = again, _final(again.text)
+    answer.text = final or answer.text
+    return answer
+
+
 async def _answer(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, about: str = "") -> None:
     """Answers a question from the vault, or from the web when the vault has no answer. `about` is the Seahorse
     message that the question replies to."""
@@ -433,11 +457,10 @@ async def _answer(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str,
         session = data.get("session") if recent else None
         context_line = f'It replies to this message from Seahorse:\n"{about}"' if about else ""
         if session:
-            request = f"{text}\n\n{context_line}".strip()
+            request = llm.prompt("question_next", text=text, context=context_line)
         else:
             request = llm.prompt("question", text=text, context=context_line, **agents.moment())
-        answer = await asyncio.to_thread(llm.run, request, "question", session=session, max_turns=40, timeout=600,
-                                         web=True)
+        answer = await asyncio.to_thread(_ask_ai, request, session)
         if not answer.error and answer.text:
             data["session"], data["session_at"] = answer.session, datetime.now()
     message = update.effective_message
@@ -1098,6 +1121,8 @@ async def on_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if len(unclear) > STATUS_SHOWN:
             lines.append(i18n.t("chat.status_more", count=len(unclear) - STATUS_SHOWN))
     lines += ["", f"Seahorse {__version__}"]
+    if models := dict.fromkeys(llm.model_name(m) for m in llm.models().values()):  # each one once, in order
+        lines.append(i18n.t("chat.status_ai", models=" · ".join(models)))
     for piece in telegram_api.split("\n".join(lines)):
         await update.effective_message.reply_text(piece)
 
@@ -1235,7 +1260,13 @@ def schedule(app: Application) -> None:
     for name, interval, first in (("messenger", 600, 90), ("notes", 300, 45)):
         jobs.run_repeating(_job(name, agents.AGENTS[name]), interval, first=first, name=name)
     jobs.run_repeating(_retry, 900, first=120, name="retry")
+    jobs.run_once(_job("ai update", llm.refresh), 30, name="ai update")
     _schedule_daily(jobs)
+
+
+def _daily_updates() -> str:
+    """Once a day: the newest Claude Code, for the newest models, then a look for a new Seahorse."""
+    return f"{llm.refresh()}; {updates.notify_if_new()}"
 
 
 def _schedule_daily(jobs) -> None:
@@ -1243,7 +1274,7 @@ def _schedule_daily(jobs) -> None:
     jobs.run_daily(_job("morning", agents.morning), _at(s["morning"]), name="morning")
     jobs.run_daily(_job("reviewer", agents.reviewer), _at(s["reviewer"]), name="reviewer")
     jobs.run_daily(_job("weekly", agents.weekly), _at(s["weekly_time"]), days=(WEEKDAYS[s["weekly_day"]],), name="weekly")
-    jobs.run_daily(_job("update check", updates.notify_if_new), _at("12:00"), name="update check")
+    jobs.run_daily(_job("update check", _daily_updates), _at("12:00"), name="update check")
     # The image of the week, when the weekly run came in the quiet hours: it goes out as they end.
     jobs.run_daily(_job("retro", retro.send_held), _at(retro.after_quiet()), name="retro")
 

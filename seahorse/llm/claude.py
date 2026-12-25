@@ -58,7 +58,33 @@ def binary() -> str:
     return str(native) if native.exists() else shutil.which("claude") or str(native)
 
 
-def answer_from(data: dict) -> Answer:
+def model_of(data: dict, wanted: str) -> str:
+    """The model that wrote the answer. A run can also use a small model for a side job, such as a web search."""
+    used = data.get("modelUsage")
+    if not isinstance(used, dict) or not used:
+        return ""
+    name = wanted.split("[")[0].lower()
+    return next((m for m in used if name in m.lower()), "") or max(
+        used, key=lambda m: (used[m] or {}).get("outputTokens", 0) if isinstance(used[m], dict) else 0)
+
+
+def update() -> str:
+    """Updates the native Claude Code that the setup installed. One that the person chose or pinned stays."""
+    native = Path.home() / ".local/bin/claude"
+    if binary() != str(native) or not native.exists() or any(
+            os.environ.get(k) for k in ("CLAUDE_BIN", "DISABLE_AUTOUPDATER", "DISABLE_UPDATES")):
+        return "not the Claude Code of the setup: left as it is"
+    try:
+        out = subprocess.run([str(native), "update"], cwd=Path.home(), stdin=subprocess.DEVNULL, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=600, env=safe_env(LOGIN))
+    except (subprocess.TimeoutExpired, OSError) as error:
+        return f"could not update Claude Code: {error}"
+    lines = [line.strip() for line in (out.stdout + "\n" + out.stderr).splitlines() if line.strip()]
+    last = lines[-1][:200] if lines else ""
+    return last or "ok" if out.returncode == 0 else f"could not update Claude Code: {last or out.returncode}"
+
+
+def answer_from(data: dict, wanted: str = "") -> Answer:
     """The answer in Claude Code's JSON. A run that stops on an error can say `is_error: false` with an empty
     result: its subtype and its `errors` tell the truth."""
     text = (data.get("result") or "").strip()
@@ -66,7 +92,7 @@ def answer_from(data: dict) -> Answer:
     if failed and not text:
         errors = [str(e).strip().splitlines()[0] for e in data.get("errors") or [] if str(e).strip()]
         text = "; ".join(errors) or str(data.get("subtype", "error"))
-    return Answer(text, data.get("session_id"), failed)
+    return Answer(text, data.get("session_id"), failed, model_of(data, wanted))
 
 
 def run(text: str, tier: str, effort: str, model: str | None, write: bool, web: bool,
@@ -94,7 +120,7 @@ def run(text: str, tier: str, effort: str, model: str | None, write: bool, web: 
         data = json.loads(out.stdout)
     except json.JSONDecodeError:
         return Answer((out.stderr or out.stdout)[-800:], None, True)
-    return answer_from(data)
+    return answer_from(data, model)
 
 
 def available() -> tuple[bool, str]:

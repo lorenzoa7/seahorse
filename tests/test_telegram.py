@@ -377,7 +377,7 @@ class TestCaptures(TelegramBase):
 
         def answer(text, role, write=False, session=None, max_turns=80, timeout=3600, web=False):
             calls.append((role, web))
-            return llm.Answer("November 4, at 9am.", "s1", False)
+            return llm.Answer("<answer>November 4, at 9am.</answer>", "s1", False)
 
         msg, ctx = FakeMessage(43, "when is the eye doctor?"), context()
         with Patch(bot, _kind_of=lambda text, about="": "question"), Patch(llm, run=answer):
@@ -386,6 +386,28 @@ class TestCaptures(TelegramBase):
         self.assertEqual(msg.texts(), ["November 4, at 9am."])
         self.assertEqual(calls, [("question", True)])  # the answer may search the web
         self.assertEqual(ctx.bot_data["session"], "s1")
+
+    async def test_only_the_answer_in_the_tags_goes_out(self):
+        msg, ctx = FakeMessage(43, "a story?"), context()
+        reply = llm.Answer("I read your journal.\n<answer>\nThe pilot sounded drunk.\n</answer>\nDone.", "s1", False)
+        with Patch(bot, _kind_of=lambda text, about="": "question"), Patch(llm, run=lambda *a, **k: reply):
+            await bot._capture(update(msg), ctx, msg.text, "telegram-text")
+        self.assertEqual(msg.texts(), ["The pilot sounded drunk."])
+
+    def test_an_answer_with_no_tags_is_asked_for_once_more(self):
+        for second, expected in ((llm.Answer("<answer>The pilot.</answer>", "s1", False), "The pilot."),
+                                 (llm.Answer("The pilot.", "s1", False), "The pilot."),
+                                 (llm.Answer("timed out", None, True), "I am reading your journal.")):
+            answers, sessions = iter([llm.Answer("I am reading your journal.", "s1", False), second]), []
+            with Patch(llm, run=lambda *a, session=None, **k: sessions.append(session) or next(answers)):
+                answer = bot._ask_ai("a story?", None)
+            self.assertEqual((answer.text, answer.error, sessions), (expected, False, [None, "s1"]))
+
+    async def test_status_shows_the_models_that_ran(self):
+        msg = FakeMessage(45)
+        with Patch(llm, models=lambda: {"fast": "claude-haiku-5-5", "standard": "claude-sonnet-5-6", "deep": "claude-sonnet-5-6"}):
+            await bot.on_status(update(msg), context())
+        self.assertTrue(msg.texts()[0].endswith("AI: Haiku 5.5 · Sonnet 5.6"), msg.texts())
 
     async def test_an_answer_in_markdown_goes_out_with_bullets(self):
         msg, ctx = FakeMessage(44, "send my games"), context()
