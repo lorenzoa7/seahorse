@@ -457,8 +457,9 @@ class TestFailures(Base):
         self.assertEqual(answer_from({"result": "ok"}, "opus").model, "")
         old, llm._backend = llm._backend, lambda: SimpleNamespace(run=lambda *a, **k: llm.Answer("ok", None, False, "claude-opus-5-6"))
         try:
-            llm.run("hi", "question")
+            llm.run("hi", "planner")
             self.assertEqual(llm.models(), {"deep": "claude-opus-5-6"})
+            self.assertEqual(llm.ROLES["question"], ("standard", "medium"))
         finally:
             llm._backend = old
             llm.MODELS_FILE.unlink(missing_ok=True)
