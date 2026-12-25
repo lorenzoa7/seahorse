@@ -532,9 +532,9 @@ class TestAgents(WeekBase):
         self.week_file(Mon="\n> - [ ] [[Book the doctor]] (30m)")
         week.reschedule(date(2026, 10, 6))  # the Messenger, at midnight on Tuesday
         old, new = self.unclear(1, asked=2), self.unclear(2)
-        self.answers = ["☀️ Wednesday"]
+        self.answers = [None, "☀️ Wednesday"]  # with no plan from the model, code moves the tasks alone
         self.agents.morning()
-        role, prompt = self.prompts[0]
+        role, prompt = self.prompts[1]
         self.assertEqual(role, "morning")
         self.assertIn("- Book the doctor: Monday 05/10 → today", prompt)
         self.assertIn(f"Unclear engrams:\n- {vault.rel(new)}\n", prompt)
@@ -549,7 +549,7 @@ class TestAgents(WeekBase):
         task("Book the doctor")
         self.week_file(Mon="\n> - [ ] [[Book the doctor]] (30m)")
         old = self.unclear(1, asked=2)
-        self.answers = [None]
+        self.answers = [None, None]
         self.agents.morning()
         self.assertEqual(len(self.photos), 1)
         self.assertIn("morning summary", self.sent[0].lower())

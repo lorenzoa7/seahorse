@@ -771,8 +771,13 @@ def _routine(settings: dict) -> None:
     def a_time(value: str):
         return bool(time_of_day.match(value.strip())) or _t("time_bad")
     week, schedule = settings["week"], settings["schedule"]
-    week["daily_capacity"] = _ask("capacity_ask", week["daily_capacity"],
-                                  validate=lambda v: bool(hours.match(v.strip())) or _t("capacity_bad"))
+    week["measure"] = _choose("measure_ask", {"hours": _t("measure_hours"), "points": _t("measure_points")}, week["measure"])
+    if week["measure"] == "points":
+        week["daily_points"] = int(_ask("points_ask", str(week["daily_points"]), validate=lambda v: (
+            v.strip().isdigit() and 1 <= int(v) <= 20) or _t("points_bad")))
+    else:
+        week["daily_capacity"] = _ask("capacity_ask", week["daily_capacity"],
+                                      validate=lambda v: bool(hours.match(v.strip())) or _t("capacity_bad"))
     schedule["morning"] = _ask("morning_ask", schedule["morning"], validate=a_time)
     had_quiet = schedule["quiet_from"] != schedule["quiet_until"]
     if _choose("quiet_ask", {"yes": _t("quiet_yes"), "no": _t("quiet_no")}, "yes" if had_quiet else "no") == "yes":

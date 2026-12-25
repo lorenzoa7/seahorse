@@ -282,14 +282,14 @@ def planned_day(task: tasks.Task, today: date) -> date | None:
 def best_day(first: date, last: date, estimate: str) -> date:
     """The day for a task that code plans: the first day from `first` to `last` with room for it in the week,
     else the day with the most room. A day of a week with no file yet has all its room."""
-    need, work, weeks, options = week.minutes(estimate), tasks.work_tasks(), {}, []
+    need, work, weeks, options = week.size(estimate), tasks.work_tasks(), {}, []
     day = first
     while day <= max(first, last):
         monday = day - timedelta(days=day.weekday())
         if monday not in weeks:
             weeks[monday] = week.read(day)
         card = weeks[monday].day(day) if weeks[monday] else None
-        room = card.capacity - card.total(work) if card else (week.minutes(config.DAILY_CAPACITY) or 240)
+        room = card.capacity - card.total(work) if card else week.daily()
         if room >= need:
             return day
         options.append((room, day))
@@ -322,7 +322,7 @@ FIRST_HOUR = 6  # "2h" is a duration, not a time: a time written with "h" starts
 def event_time(text: str) -> int | None:
     """The time written in a task, in minutes of the day: "17h", "17h30", "17:00" or "5pm". A duration in
     parentheses, such as "(2h)", is not a time."""
-    text = week.GROUP.sub(lambda m: " " if week.minutes(m[1]) else m[0], text or "")
+    text = week.GROUP.sub(lambda m: " " if week.is_size(m[1]) else m[0], text or "")
     if m := TWELVE.search(text):
         return (int(m[1]) % 12 + (12 if m[3].lower() == "pm" else 0)) * 60 + int(m[2] or 0)
     if m := CLOCK.search(text):
@@ -459,7 +459,7 @@ class Encounter:
 
 def _readable(text: str) -> str:
     """A line of the week as plain words: links become their names, and the estimate goes."""
-    text = week.GROUP.sub(lambda m: "" if week.minutes(m[1]) else m[0], text)
+    text = week.GROUP.sub(lambda m: "" if week.is_size(m[1]) else m[0], text)
     return " ".join(re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", lambda m: m[2] or m[1], text).split())
 
 
@@ -853,7 +853,7 @@ def apply_now() -> list[str]:
             done = update(today)
             if done:
                 tasks.sync(today)
-                week.reschedule(today)
+                week.place(today)
                 vault.publish("people: " + "; ".join(done))
     except vault.Busy:
         log.info("people: the vault is busy, the next Messenger run applies the press")

@@ -89,8 +89,10 @@ quiet_from = "23:00"       # the same time in both: no quiet hours
 quiet_until = "08:00"
 
 [week]
-daily_capacity = "4h"
-work_tag = "work"          # tasks with this tag do not count in the daily hours
+measure = "hours"          # or "points": the effort of each task, from 1 to 3
+daily_capacity = "4h"      # with measure = "hours"
+daily_points = 4           # with measure = "points"
+work_tag = "work"          # tasks with this tag do not count in the room of the day
 
 [messenger]
 daily_messages = 5         # the most messages that Seahorse starts in one day
@@ -103,7 +105,7 @@ vault = "Seahorse"         # the name of the vault in Obsidian on your computer,
 - When you run the setup again, it keeps the settings that it does not ask about, and tables such as `[ai.models]`.
 - When `config.toml` has an error, each command shows the file, the line and the error. To write a good file again, run `seahorse setup`.
 
-To change one setting, tell Seahorse on Telegram, such as "no messages before 9" or "plan my week on Saturday". It shows the change, and makes it when you tap the button. This works for the quiet hours, the time of the morning summary, the day and time of the weekly plan, the messages a day and the time zone. `/settings` shows them. Your free time a day changes when you tell Seahorse, such as "I have 3 hours a day now".
+To change one setting, tell Seahorse on Telegram, such as "no messages before 9" or "plan my week on Saturday". It shows the change, and makes it when you tap the button. This works for the quiet hours, the time of the morning summary, the day and time of the weekly plan, the messages a day, hours or points for the size of tasks, the points a day and the time zone. `/settings` shows them. Your free time a day changes when you tell Seahorse, such as "I have 3 hours a day now".
 
 The other settings, such as the language, the AI, the tokens and the vault, change only with `seahorse setup`: choose the step to change. The setup then starts Seahorse again with the new setting.
 

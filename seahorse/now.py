@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import config, i18n, llm, messenger, notes, tasks, vault, week
+from . import config, i18n, llm, messenger, notes, replan, tasks, vault, week
 
 log = logging.getLogger(__name__)
 
@@ -306,13 +306,13 @@ class Choice:
 
 
 def _open(task: tasks.Task) -> bool:
-    return not task.done and str(task.fm.get("status", "")).strip().lower() != "cancelled"
+    return not task.done and not task.cancelled
 
 
 def candidates(today: date) -> list[Choice]:
     """Every open task that may be done now: today's card, then the other days of this week, then the tasks out
     of the week with a near due date. A task with sessions on several days comes once, from its first place."""
-    by_name = {t.name: t for t in tasks.all_tasks() if _open(t)}
+    by_name = {t.name: t for t in tasks.all_tasks() if _open(t) and not t.waits(today)}
     work = tasks.work_tasks()
     w = week.read(today)
     days = sorted(w.days, key=lambda d: (d.date != today, d.date)) if w else []
@@ -375,6 +375,8 @@ def score(c: Choice, minutes: int, moment: datetime, routine: Routine) -> Choice
         facts.append("a light task, and now is not the focus time")
     if c.work:
         facts.append("a work task")
+    if str(c.task.fm.get("needs", "")).strip():
+        facts.append(f"needs: {str(c.task.fm['needs']).strip()}")
     c.points, c.facts = points, facts
     c.why = reasons[0] if reasons else ("now.why_fits", {"minutes": minutes})
     return c
@@ -443,6 +445,7 @@ def _words(top: list[Choice], minutes: int, moment: datetime, routine: Routine) 
     request = llm.prompt(
         "now", minutes=str(minutes), weekday=week.ENGLISH_DAYS[moment.weekday()], time=f"{moment:%H:%M}",
         period=period(moment), candidates="\n".join(lines), routine=routine.excerpt,
+        situation=replan.situation_excerpt() or "none",
         focus={None: "The notes do not say when the user focuses best.", True: "Now is the focus time of the routine.",
                False: "Now is not the focus time of the routine."}[focus])
     try:

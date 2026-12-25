@@ -22,4 +22,5 @@ $people
 Create no content that does not come from engrams or from the own notes of $user. At night, prefer to remove and reorganize.
 The notes of $user, marked `written_by: owner`, are sources, not something to review: never split, merge, rewrite or reformat them. Check the other notes against them.
 Lists: a wish in `1. 🎯 Intention/Wishlist/` with `done: true` moves to the same subfolder under `2. 📓 Memory/Experiences/`, with `type: experience`. Purchases are the exception: they stay in Shopping.
-Tasks: fill in the missing `tags`, `estimate` and `subject` of the task notes in `1. 🎯 Intention/Tasks/`, and reuse the tags that exist. Merge duplicate tasks. Never rename or delete a task that $user created.
+$measure
+Tasks: fill in the missing `tags`, `estimate` and `subject`, and `points` when $user measures the week in points, of the task notes in `1. 🎯 Intention/Tasks/`, and reuse the tags that exist. Merge duplicate tasks. Never rename or delete a task that $user created.

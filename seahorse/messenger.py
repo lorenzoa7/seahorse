@@ -585,7 +585,7 @@ def _deliver(moment: datetime) -> str | None:
 def run() -> str:
     """The timer calls this every ten minutes. At most one message per run. The model of the Companion, or of a
     message about a person, runs after the lock is free again, so the captures and the buttons do not wait for it."""
-    from . import companion, people  # imported here: they use this module
+    from . import companion, people, replan  # imported here: they use this module
     from .now import apply_waiting
     ask = None
     with vault.lock():
@@ -597,7 +597,11 @@ def run() -> str:
         tasks.sync(moment.date())
         people.update(moment.date())  # the buttons pressed under messages about people, and the calls done
         apply_waiting()  # the Done presses of Now that came while an agent held the vault
-        week.reschedule(moment.date())
+        if replan.late(moment) and not pause.paused():
+            week.reschedule(moment.date())  # the morning run did not come: code moves the open tasks alone
+            replan.remember(moment.date())
+        else:
+            week.place(moment.date())
         calibrate_reminders(moment)
         done = None
         if not quiet(moment):

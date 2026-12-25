@@ -39,6 +39,7 @@ ROLES = {
     "morning": ("standard", "low"),
     "fix": ("standard", "low"),
     "retro": ("standard", "low"),
+    "replan": ("standard", "high"),
     "integrator": ("standard", "medium"),
     "notes": ("standard", "medium"),
     "companion": ("standard", "medium"),
@@ -68,8 +69,11 @@ def prompt(name: str, **values) -> str:
     from `prompts/style.md`: how to write a message that is easy to read on a phone."""
     body = (config.PROMPTS / f"{name}.md").read_text(encoding="utf-8")
     common = {"user": config.USER_NAME, "language": i18n.language_name(), "work_tag": config.WORK_TAG,
-              "capacity": config.DAILY_CAPACITY, "reply_done": i18n.t("reply.done"),
+              "capacity": config.capacity(), "reply_done": i18n.t("reply.done"),
               "reply_later": i18n.t("reply.later"), "reply_mute": i18n.t("reply.mute")}
+    if "$measure" in body:
+        measure = (config.PROMPTS / f"measure_{config.MEASURE}.md").read_text(encoding="utf-8").rstrip("\n")
+        common["measure"] = Template(measure).safe_substitute(common | values)
     if "$style" in body:
         style = (config.PROMPTS / "style.md").read_text(encoding="utf-8").rstrip("\n")
         common["style"] = Template(style).safe_substitute(common | values)

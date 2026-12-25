@@ -46,6 +46,19 @@ class Task:
         return _date(self.fm.get("planned"))
 
     @property
+    def not_before(self) -> date | None:
+        """The first day it can be done. Before it, no agent and no code puts the task in the week."""
+        return _date(self.fm.get("not_before"))
+
+    def waits(self, day: date) -> bool:
+        """The task cannot be done yet on that day. A day that the user chose wins."""
+        return bool(self.not_before and self.not_before > day and self.planned != day)
+
+    @property
+    def cancelled(self) -> bool:
+        return str(self.fm.get("status", "")).strip().lower() == "cancelled"
+
+    @property
     def event(self) -> bool:
         """Something that happens on its `due` day, such as an appointment, a flight or a show: not a deadline. Its
         reminders only say the day, and it is done when the day passes."""

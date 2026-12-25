@@ -27,7 +27,7 @@ DEFAULTS = {
     "telegram": {"user_id": 0},
     "schedule": {"morning": "08:00", "reviewer": "03:30", "weekly_day": "sun", "weekly_time": "18:00",
                  "quiet_from": "00:00", "quiet_until": "08:00"},
-    "week": {"daily_capacity": "4h", "work_tag": "work"},
+    "week": {"daily_capacity": "4h", "work_tag": "work", "measure": "hours", "daily_points": 4},
     "obsidian": {"vault": ""},  # the name of the vault in Obsidian on the person's computer; empty: the folder name
     "messenger": {"daily_messages": 5},  # the most messages Seahorse starts in one day
 }
@@ -150,6 +150,15 @@ SCHEDULE = SETTINGS["schedule"]
 QUIET_FROM, QUIET_UNTIL = _hhmm(SCHEDULE["quiet_from"]), _hhmm(SCHEDULE["quiet_until"])
 DAILY_CAPACITY = SETTINGS["week"]["daily_capacity"]
 WORK_TAG = SETTINGS["week"]["work_tag"]
+# How the size of a task is measured in the week: "hours", from its estimate, or "points", from its effort.
+MEASURE = "points" if str(SETTINGS["week"]["measure"]).strip().lower() == "points" else "hours"
+DAILY_POINTS = max(1, _number(SETTINGS["week"]["daily_points"], DEFAULTS["week"]["daily_points"]))
+
+
+def capacity() -> str:
+    """What fits in a normal day, as the week shows it: "4h" or "4 pts"."""
+    return (f"{DAILY_POINTS} pt" + ("s" if DAILY_POINTS != 1 else "")) if MEASURE == "points" else DAILY_CAPACITY
+
 
 STATE = Path(os.environ.get("SEAHORSE_STATE", HOME / "state"))
 LOCK = Path(os.environ.get("SEAHORSE_LOCK", STATE / "vault.lock"))

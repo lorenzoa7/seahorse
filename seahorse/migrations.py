@@ -653,3 +653,68 @@ def _to_1_5_1() -> None:
 
 
 MIGRATIONS.append(("1.5.1", _to_1_5_1))
+
+
+# 1.6.0: the plan follows the life of the user. A new note, `Situation.md` (a template file, so the update adds it),
+# says how their life is now. New fields say what a task needs, from which day it can be done, and its points.
+MOVED_1_6_0 = (
+    "| `moved` | tasks | how many times a task that {{user}} committed to, with a `planned` day or a "
+    "due date this week, moved to another day because it was not done. Set by code only. At three, "
+    "the Companion asks what is in the way |",
+    "| `moved` | tasks | how many times the day of the task passed and it was not done. Set by code "
+    "only. At three, the task leaves the week and Seahorse asks: is it done, still wanted, or "
+    "cancelled? The answer of {{user}} sets it to 0 |")
+TASK_ROWS_1_6_0 = [
+    "| `points` | tasks | the effort it takes, from `1` (light) to `3` (going somewhere, preparing, "
+    "or hard to start). Only when {{user}} measures the week in points |",
+    "| `needs` | tasks | what it depends on, in a few words of {{language}}, such as a place, a "
+    "thing, a person or business hours. Empty when it can be done anywhere |",
+    "| `not_before` | tasks | the first day it can be done, `2026-01-15`, because of the situation "
+    "of {{user}}. Before it, the task stays out of the week. It is not a deadline |",
+]
+WEEK_1_6_0 = (
+    "It does not wait for Sunday. Capacity is about {{capacity}} a day",
+    "It does not wait for Sunday, but it goes only on a day when {{user}} can really do it, by "
+    "[[Situation]]. A day can have less room than the others, down to none: the title of its card "
+    "says it. Capacity is about {{capacity}} a day")
+SITUATION_RULE = (
+    "- The plan follows the life of {{user}}, not the other way around. `4. 🪞 Identity/Situation.md` "
+    "says where {{user}} is, what is going on, and what can and cannot be done now. A task that "
+    "makes no sense there is not planned, suggested or pushed: it waits, with `not_before` when the "
+    "day is known. A task whose day passed is not moved to the next day by habit.")
+SYNC_LINE = (
+    "- When a task is checked in the Week, its note is checked too, and the other way around. Code "
+    "keeps them in sync every ten minutes and after every agent.")
+REPLANNER_ROW = (
+    "| Replanner | every morning, and when [[Situation]] changes | keeps [[Situation]] true, and "
+    "decides which tasks fit each day of the life of {{user}} now. Code applies it and keeps the "
+    "limits |")
+
+
+def rules_1_6_0_text(name: str, text: str, fill=lambda s: s) -> str:
+    """The changes of 1.6.0 in the text of one rules file. A change that is there already does nothing."""
+    if name == "_Vocabulary.md":
+        text = agents_1_3_0_text(text, [(*MOVED_1_6_0, "", None)], fill)
+        return _table_rows(text, "`estimate`", "## Common fields", [fill(row) for row in TASK_ROWS_1_6_0])
+    if name == "_AGENTS.md":
+        rule = (SYNC_LINE, f"{SITUATION_RULE}\n{SYNC_LINE}", "## Principle 10", SITUATION_RULE)
+        text = agents_1_3_0_text(text, [rule, (*WEEK_1_6_0, "", None)], fill)
+        return _table_rows(text, "Planner", "## Agents", [fill(REPLANNER_ROW)])
+    return text
+
+
+def _to_1_6_0() -> None:
+    """The rules about the situation of the user, and the new fields of a task."""
+    from . import vault
+    today = date.today()
+    for name in ("_AGENTS.md", "_Vocabulary.md"):
+        path = config.SYSTEM / name
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        new = rules_1_6_0_text(name, text, lambda s: vault.fill(s, today))
+        if new != text:
+            path.write_bytes(new.encode("utf-8"))
+
+
+MIGRATIONS.append(("1.6.0", _to_1_6_0))

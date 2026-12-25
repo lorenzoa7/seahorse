@@ -89,8 +89,9 @@ Every action lives in Intention, and only there. A subject folder in Knowledge n
 > - [ ] [[Study pointers]] (45m)
 > - [ ] [[Pay the car tax]] (15m)
 ```
+- The plan follows the life of {{user}}, not the other way around. `4. 🪞 Identity/Situation.md` says where {{user}} is, what is going on, and what can and cannot be done now. A task that makes no sense there is not planned, suggested or pushed: it waits, with `not_before` when the day is known. A task whose day passed is not moved to the next day by habit.
 - When a task is checked in the Week, its note is checked too, and the other way around. Code keeps them in sync every ten minutes and after every agent.
-- A task that clearly belongs to this week goes into the Week when it is captured. It does not wait for Sunday. Capacity is about {{capacity}} a day for things that are not work, from `4. 🪞 Identity/Capacity.md`. Work tasks, tagged `{{work_tag}}`, do not count toward it. When a task does not fit, the bot asks {{user}} whether to put it in anyway or keep it in the backlog.
+- A task that clearly belongs to this week goes into the Week when it is captured. It does not wait for Sunday, but it goes only on a day when {{user}} can really do it, by [[Situation]]. A day can have less room than the others, down to none: the title of its card says it. Capacity is about {{capacity}} a day for things that are not work, from `4. 🪞 Identity/Capacity.md`. Work tasks, tagged `{{work_tag}}`, do not count toward it. When a task does not fit, the bot asks {{user}} whether to put it in anyway or keep it in the backlog.
 The Week records estimated versus actual and done versus planned. It is the raw material for `4. 🪞 Identity/Capacity.md`.
 Goals and projects keep their why. If the why stops being true, the Planner flags it.
 Suggestions that {{user}} rejects are recorded in the log. Do not repeat a suggestion without a new fact.
@@ -144,6 +145,7 @@ English text, such as this file, follows ASD-STE100 Simplified Technical English
 | Integrator, notes | every five minutes, for notes quiet for fifteen | reads what {{user}} wrote or changed in the notes, following Principle 13 |
 | Reviewer | every night | tidies up, merges duplicates, splits large notes, fixes links, promotes people, moves finished wishes, checks notes against their sources, files what an engram left out and rewrites the summaries |
 | Planner | Sunday | builds the next Week from open tasks, deadlines, goals, the previous week and Capacity |
+| Replanner | every morning, and when [[Situation]] changes | keeps [[Situation]] true, and decides which tasks fit each day of the life of {{user}} now. Code applies it and keeps the limits |
 | Observer | Sunday, after the Planner | finds patterns, updates Identity and leaves questions in the Messenger queue |
 | Companion | one to four random moments a day | starts a conversation: revives a project, asks, recommends, tells a fact, offers a research or shows a link. Rules in [[_MESSENGER]] |
 | Messenger | every ten minutes, outside the quiet hours, by default from 8am to midnight | code: sends deadline reminders, with one line of detail that a fast model writes, deliveries and the conversations of the Companion |

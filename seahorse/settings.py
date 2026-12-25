@@ -29,7 +29,11 @@ KEYS = {
     "weekly_time": ("schedule", "weekly_time"),
     "daily_messages": ("messenger", "daily_messages"),
     "timezone": ("user", "timezone"),
+    "measure": ("week", "measure"),
+    "daily_points": ("week", "daily_points"),
 }
+NUMBERS = {"daily_messages", "daily_points"}
+MOST_POINTS = 20  # the most points a day, as a setting
 MARK = "⚙"  # a part of an Integrator result that starts with it is a proposed change
 _lock = threading.Lock()  # settings.json and config.toml, one writer at a time
 
@@ -39,7 +43,8 @@ def current() -> dict[str, str]:
     s = config.SCHEDULE
     return {"quiet_from": s["quiet_from"], "quiet_until": s["quiet_until"], "morning": s["morning"],
             "weekly_day": s["weekly_day"], "weekly_time": s["weekly_time"],
-            "daily_messages": str(config.DAILY_MESSAGES), "timezone": str(config.TIMEZONE)}
+            "daily_messages": str(config.DAILY_MESSAGES), "timezone": str(config.TIMEZONE),
+            "measure": config.MEASURE, "daily_points": str(config.DAILY_POINTS)}
 
 
 def for_prompt() -> str:
@@ -58,6 +63,10 @@ def clean(key: str, value: str) -> str | None:
         return day if day in DAYS else None
     if key == "daily_messages":
         return value if value.isdigit() and int(value) <= MOST_MESSAGES else None
+    if key == "daily_points":
+        return str(int(value)) if value.isdigit() and 1 <= int(value) <= MOST_POINTS else None
+    if key == "measure":
+        return value.lower() if value.lower() in ("hours", "points") else None
     if key == "timezone":
         try:
             ZoneInfo(value)
@@ -98,6 +107,13 @@ def _quiet(start: str, end: str) -> str:
     return i18n.t("settings.no_quiet") if start == end else f"{start}–{end}"
 
 
+def _measure(values: dict[str, str]) -> str:
+    """"hours, 4h a day" or "points, 4 pts a day"."""
+    if values["measure"] == "points":
+        return i18n.t("settings.points", amount=values["daily_points"])
+    return i18n.t("settings.hours", amount=config.DAILY_CAPACITY)
+
+
 def describe(changes: dict[str, str]) -> list[str]:
     """One line for each setting that changes, from its value now to the new one, in the language of the user.
     The two ends of the quiet hours share a line, and so do the day and the time of the weekly plan."""
@@ -115,6 +131,8 @@ def describe(changes: dict[str, str]) -> list[str]:
         lines.append(f"{i18n.t('settings.daily_messages')}: {now['daily_messages']} → {new['daily_messages']}")
     if "timezone" in changes:
         lines.append(f"{i18n.t('settings.timezone')}: {now['timezone']} → {new['timezone']}")
+    if "measure" in changes or "daily_points" in changes:
+        lines.append(f"{i18n.t('settings.measure')}: {_measure(now)} → {_measure(new)}")
     return lines
 
 
@@ -126,6 +144,7 @@ def show() -> str:
              f"• {i18n.t('settings.morning')}: {now['morning']}",
              f"• {i18n.t('settings.weekly')}: {_day(now['weekly_day'])} {now['weekly_time']}",
              f"• {i18n.t('settings.daily_messages')}: {now['daily_messages']}",
+             f"• {i18n.t('settings.measure')}: {_measure(now)}",
              f"• {i18n.t('settings.timezone')}: {now['timezone']}"]
     return "\n".join(lines) + "\n\n" + i18n.t("settings.how")
 
@@ -189,7 +208,7 @@ def apply(engram: str) -> tuple[list[str], str]:
         lines = describe(changes)
         for key, value in changes.items():
             table, field = KEYS[key]
-            data.setdefault(table, {})[field] = int(value) if key == "daily_messages" else value
+            data.setdefault(table, {})[field] = int(value) if key in NUMBERS else value
         config.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
         handle, temp = tempfile.mkstemp(prefix="config.", suffix=".toml", dir=config.CONFIG_FILE.parent)
         with os.fdopen(handle, "w", encoding="utf-8") as out:
@@ -206,7 +225,7 @@ def _use(changes: dict[str, str]) -> None:
     environment variable sets stays as it is."""
     for key, value in changes.items():
         table, field = KEYS[key]
-        config.SETTINGS.setdefault(table, {})[field] = int(value) if key == "daily_messages" else value
+        config.SETTINGS.setdefault(table, {})[field] = int(value) if key in NUMBERS else value
     s = config.SCHEDULE
     if "quiet_from" in changes or "quiet_until" in changes:
         config.QUIET_FROM, config.QUIET_UNTIL = config._hhmm(s["quiet_from"]), config._hhmm(s["quiet_until"])
@@ -214,3 +233,7 @@ def _use(changes: dict[str, str]) -> None:
         config.DAILY_MESSAGES = int(changes["daily_messages"])
     if "timezone" in changes:
         config.TIMEZONE = ZoneInfo(changes["timezone"])
+    if "measure" in changes:
+        config.MEASURE = changes["measure"]  # the next Messenger run writes the week in it
+    if "daily_points" in changes:
+        config.DAILY_POINTS = int(changes["daily_points"])

@@ -94,7 +94,7 @@ def _lines(day: week.Day, task_notes: dict, today: date, end: date, work: set[st
     for item in day.items:
         note = task_notes.get(item.name)
         done = item.done or bool(note and note.done)
-        found.append(Line(clean(item.name), item.minutes, done,
+        found.append(Line(clean(item.name), item.size, done,
                           "" if done else warning(note.due if note else None, today, end), item.name in work))
     return found
 
@@ -118,12 +118,18 @@ def _blocks(r: ImageDraw.ImageDraw, lines: list[Line], font, width: int, step: i
 def _hours(day: week.Day, work: set[str]) -> tuple[str, bool]:
     """"1h30/4h", and if the day is over its limit."""
     total = day.total(work)
-    return f"{week.duration(total)}/{week.duration(day.capacity)}", total > day.capacity
+    shown = str(total) if week.by_points() else week.duration(total)
+    return f"{shown}/{week.amount(day.capacity)}", total > day.capacity
 
 
 def _duration(line: Line) -> str:
     """A work task shows its time in parentheses: it does not count in the hours of the day."""
-    return f"({week.duration(line.minutes)})" if line.work else week.duration(line.minutes)
+    return f"({week.amount(line.minutes)})" if line.work else week.amount(line.minutes)
+
+
+def _legend() -> str:
+    text = i18n.t("image.work")
+    return text.replace("(2h)", f"({week.amount(2)})") if week.by_points() else text
 
 
 def _progress(d: ImageDraw.ImageDraw, x: int, y: int, width: int, squares: int, done: int, total: int, height: int = 22) -> None:
@@ -213,20 +219,20 @@ def draw_week(w: week.Week, today: date, work: set[str], task_notes: dict) -> Im
     width = WIDTH - MARGIN - x
     d.text((x, y0), i18n.t("image.summary"), font=f_day, fill=INK)
     d.line((x, y0 + 58, x + width, y0 + 58), fill=RULE, width=2)
-    d.text((x, y0 + 80), week.duration(total), font=f_big, fill=WARNING if total > capacity else ACCENT)
-    d.text((x + d.textlength(week.duration(total), font=f_big) + 16, y0 + 104),
-           f"/ {week.duration(capacity)} {i18n.t('image.planned')}", font=f_small, fill=FAINT)
+    d.text((x, y0 + 80), week.amount(total), font=f_big, fill=WARNING if total > capacity else ACCENT)
+    d.text((x + d.textlength(week.amount(total), font=f_big) + 16, y0 + 104),
+           f"/ {week.amount(capacity)} {i18n.t('image.planned')}", font=f_small, fill=FAINT)
     _progress(d, x, y0 + 180, width, 10 * (COLUMNS - used), done, count)
     d.text((x, y0 + 218), f"{done}/{count} {i18n.t('image.done')}", font=f_small, fill=FAINT)
     if any(line.work for line in all_lines):
-        d.text((x, y0 + 256), i18n.t("image.work"), font=f_small, fill=MUTED)
+        d.text((x, y0 + 256), _legend(), font=f_small, fill=MUTED)
     return img
 
 
 def draw_day(w: week.Week, today: date, work: set[str], task_notes: dict) -> Image.Image:
     """Only today, in the same style as the week: one column, with bigger letters."""
     width, margin = 1280, 64
-    day = w.day(today) or week.Day("", "", week.minutes(config.DAILY_CAPACITY) or 240, today)
+    day = w.day(today) or week.Day("", "", week.daily(), today)
     f_title, f_sub, f_text, f_small, f_count = _font(62, True), _font(34), _font(38), _font(32), _font(34, True)
     r = ImageDraw.Draw(Image.new("RGB", (10, 10)))
     indent = int(r.textlength("[ ] ", font=f_text))
@@ -254,7 +260,7 @@ def draw_day(w: week.Week, today: date, work: set[str], task_notes: dict) -> Ima
 
     base = img.height - 110
     if legend:
-        d.text((margin, base - 28 - legend), i18n.t("image.work"), font=f_small, fill=MUTED)
+        d.text((margin, base - 28 - legend), _legend(), font=f_small, fill=MUTED)
     done, count = sum(line.done for line in lines), len(lines)
     d.line((margin, base - 28, width - margin, base - 28), fill=RULE, width=2)
     label = f"{done}/{count} {i18n.t('image.done')}"

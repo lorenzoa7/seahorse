@@ -101,7 +101,7 @@ The setup saves each answer at once. If you stop it (Ctrl+C), or if a step fails
 - **Ask**: "When is my dentist appointment?" Questions about the world get an answer from the web, with its source.
 - **Start something**: "I have 30 min", or `/now`.
 - **See the week**: send `week` or `today`. Send `retro` for this week in one image, and `retro last week` for the week before.
-- **Change a setting**: "no messages before 9", "plan my week on Saturday". Seahorse shows the change and makes it when you tap the button. `/settings` shows them.
+- **Change a setting**: "no messages before 9", "plan my week on Saturday", "count tasks in points, 4 a day". Seahorse shows the change and makes it when you tap the button. `/settings` shows them.
 
 <p align="center"><img src="assets/telegram-capture.jpg" width="380" alt="A capture on Telegram, and where Seahorse put it"></p>
 

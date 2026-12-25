@@ -202,7 +202,7 @@ def week_name(day: date) -> str:
 
 def fill(text: str, today: date) -> str:
     """Fills the placeholders of a template file: `{{user}}`, `{{t:key}}` and the others."""
-    values = {"user": config.USER_NAME, "language": i18n.language_name(), "capacity": config.DAILY_CAPACITY,
+    values = {"user": config.USER_NAME, "language": i18n.language_name(), "capacity": config.capacity(),
               "work_tag": config.WORK_TAG, "week": week_name(today), "today": today.isoformat()}
     text = re.sub(r"\{\{t:([a-z_.]+)\}\}", lambda m: i18n.t(m[1]), text)
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m[1], m[0]), text)

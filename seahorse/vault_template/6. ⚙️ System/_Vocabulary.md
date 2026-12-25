@@ -52,6 +52,9 @@ inspires: ["[[Side Project]]"]
 | `aliases` | entities | list of alternative names |
 | `done` | wishes, experiences and tasks | `true` when {{user}} watched, read, played, visited or bought it. The checkbox in the tables |
 | `estimate` | tasks | time it takes, such as `30m` or `2h`. A `?` at the end means the agent guessed |
+| `points` | tasks | the effort it takes, from `1` (light) to `3` (going somewhere, preparing, or hard to start). Only when {{user}} measures the week in points |
+| `needs` | tasks | what it depends on, in a few words of {{language}}, such as a place, a thing, a person or business hours. Empty when it can be done anywhere |
+| `not_before` | tasks | the first day it can be done, `2026-01-15`, because of the situation of {{user}}. Before it, the task stays out of the week. It is not a deadline |
 | `due` | tasks with a fixed date | `2026-01-15` |
 | `planned` | tasks | the day {{user}} chose to do it, such as `2026-01-15`. It is not a deadline. Code puts the task on that day |
 | `when` | experiences | the day it happened, `YYYY-MM-DD`. `YYYY-MM` when only the month is known. Empty when it happened long ago or the date is not known |
@@ -59,7 +62,7 @@ inspires: ["[[Side Project]]"]
 | `repeat` | tasks that repeat | a value from the block above |
 | `last_done` | tasks that repeat | when the last occurrence was done. Set by code |
 | `postponed` | tasks | how many times a task with no due date left a week unfinished. Set by code only. At three, the Planner asks about it |
-| `moved` | tasks | how many times a task that {{user}} committed to, with a `planned` day or a due date this week, moved to another day because it was not done. Set by code only. At three, the Companion asks what is in the way |
+| `moved` | tasks | how many times the day of the task passed and it was not done. Set by code only. At three, the task leaves the week and Seahorse asks: is it done, still wanted, or cancelled? The answer of {{user}} sets it to 0 |
 | `subject` | tasks | link to the subject note, such as `"[[Health]]"` |
 | `tags` | tasks | one or two tags, such as `[{{work_tag}}]`. Use a tag again before you create a new one: `{{work_tag}}` for work, and the tags already in use |
 | `trigger` | wishes | short text, for example "sale below 30" |

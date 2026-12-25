@@ -189,7 +189,7 @@ def _task_lines(monday: date, over: bool) -> list[Planned]:
 def _planned(item: week.Item, day: date, note: tasks.Task | None, over: bool, work: set[str]) -> Planned:
     # While the week runs, a task checked in its table counts too: `tasks.sync` checks its line soon.
     done = item.done or (not over and bool(note and note.done))
-    return Planned(item.name, day, item.minutes, done, item.name in work,
+    return Planned(item.name, day, item.size, done, item.name in work,
                    note.count("moved") if note else 0, note.count("postponed") if note else 0)
 
 
@@ -436,14 +436,14 @@ def facts(stats: Stats) -> str:
     """The week in plain lines for the model. The names stay as they are."""
     lines = []
     if stats.lines:
-        lines.append(f"Tasks: {stats.done} of {stats.total} done. Outside work: {week.duration(stats.minutes_done)} "
-                     f"done of {week.duration(stats.minutes_planned)} planned.")
+        lines.append(f"Tasks: {stats.done} of {stats.total} done. Outside work: {week.amount(stats.minutes_done)} "
+                     f"done of {week.amount(stats.minutes_planned)} planned.")
         for line in stats.lines:
             extra = ["work"] if line.work else []
             extra += [f"moved {line.moved} times"] if line.moved else []
             extra += [f"postponed {line.postponed} times"] if line.postponed else []
             lines.append(f"- {line.name} · {week.ENGLISH_DAYS[line.day.weekday()]} · "
-                         f"{week.duration(line.minutes) if line.minutes else 'no estimate'} · "
+                         f"{week.amount(line.minutes) if line.minutes else 'no estimate'} · "
                          f"{'done' if line.done else 'not done'}" + "".join(f" · {e}" for e in extra))
     else:
         lines.append("Tasks: the week had no plan.")
@@ -558,12 +558,12 @@ def review_lines(stats: Stats) -> list[str]:
     as the other lines of the Review. Empty parts are left out."""
     head = f"{stats.done}/{stats.total}"
     if stats.minutes_planned:
-        head += f" · {week.duration(stats.minutes_done)}/{week.duration(stats.minutes_planned)}"
+        head += f" · {week.amount(stats.minutes_done)}/{week.amount(stats.minutes_planned)}"
     lived = [f"{name} ({_kind_word(kind)})" if _kind_word(kind) else name for kind, name in stats.experiences]
     lived += [f"{name} ({i18n.t('retro.trip')})" for name in stats.trips]
     if stats.journal:
         lived.append(f"{i18n.t('retro.journal')}: {_days(len(stats.journal))}")
-    parts = [("Did", ", ".join(f"{name} ({week.duration(m)})" if m else name for name, m in stats.top())),
+    parts = [("Did", ", ".join(f"{name} ({week.amount(m)})" if m else name for name, m in stats.top())),
              ("Lived", ", ".join(lived)), ("Learned", ", ".join(stats.learned)), ("People", ", ".join(stats.people)),
              ("Captured", f"{len(stats.captures)} ({_kinds_text(stats)})" if stats.captures else ""),
              ("Pattern", stats.pattern), ("Adjustment", stats.adjustment)]
@@ -639,7 +639,7 @@ def _rows(stats: Stats) -> list[tuple[str, list[tuple[str, str]], int]]:
     work = {line.name for line in stats.lines if line.work}
 
     def time_of(name: str, total: int) -> str:  # a work task shows its time in parentheses, as in the week image
-        return "" if not total else f"({week.duration(total)})" if name in work else week.duration(total)
+        return "" if not total else f"({week.amount(total)})" if name in work else week.amount(total)
 
     did = [(name, time_of(name, m)) for name, m in stats.top(len(stats.lines))]
     lived = [(name, _kind_word(kind)) for kind, name in stats.experiences]
@@ -702,9 +702,9 @@ def _numbers(d: ImageDraw.ImageDraw, f: _Fonts, stats: Stats, y: int) -> int:
     d.text((MARGIN + d.textlength(big, font=f.big) + 22, base), i18n.t("image.done"), font=f.unit, fill=FAINT,
            anchor="ls")
     if stats.minutes_planned:
-        planned = f" {i18n.t('week.of')} {week.duration(stats.minutes_planned)}"
+        planned = f" {i18n.t('week.of')} {week.amount(stats.minutes_planned)}"
         d.text((WIDTH - MARGIN, base), planned, font=f.unit, fill=FAINT, anchor="rs")
-        d.text((WIDTH - MARGIN - d.textlength(planned, font=f.unit), base), week.duration(stats.minutes_done),
+        d.text((WIDTH - MARGIN - d.textlength(planned, font=f.unit), base), week.amount(stats.minutes_done),
                font=f.hours, fill=INK, anchor="rs")
     y = base + 30
     week_image.progress(d, MARGIN, y, WIDTH - 2 * MARGIN, min(stats.total, 40), stats.done, stats.total, 24)

@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import config, i18n, llm, messenger, notes, retro, settings, tasks, telegram_api, vault, week, week_image
+from . import config, i18n, llm, messenger, notes, replan, retro, settings, tasks, telegram_api, vault, week, week_image
 
 log = logging.getLogger(__name__)
 ENGRAM = r"\d{4}-\d{2}-\d{2} \d{4}(?: \d+)?"
@@ -54,7 +54,7 @@ ALERTS = config.STATE / "alerts.json"
 FAILURE_QUIET_HOURS = 6
 # The names that the agents give to `_report_failure`, and the key of each agent's name in the texts.
 AGENT_KEYS = {"integrator": "integrator", "notes": "notes", "morning": "morning", "morning summary": "morning",
-              "reviewer": "reviewer", "planner": "planner", "observer": "observer"}
+              "reviewer": "reviewer", "replan": "replan", "planner": "planner", "observer": "observer"}
 NEXT_TRY = {"integrator": "alert.next_integrator", "notes": "alert.next_notes"}
 
 
@@ -186,9 +186,33 @@ def integrator() -> str | None:
         if not answers:
             _update_confirmations([], {})
             return None
+        follow_situation()
         return "\n".join(answers)
     finally:
         _integrating.release()
+
+
+def follow_situation() -> str | None:
+    """When a message, or an edit of the user, changed the situation (`replan.changed`), the plan follows at once, and
+    the user hears what moved and why. In the quiet hours the morning summary tells it."""
+    today = datetime.now(config.TIMEZONE).date()
+    if not replan.changed(today):
+        return None
+    with vault.lock():
+        vault.pull()
+        result = replan.run(today, "change", _after_writing)
+        replan.remember(today)  # also after a failure: the next morning looks at everything again
+        vault.publish(f"replan: {len(result.moves)} task(s) moved")
+        if result.error or not (result.moves or result.question):
+            return None
+        if messenger.quiet(datetime.now(config.TIMEZONE)):
+            week.record_moves(result.moves)
+            return "the plan changed, the morning summary tells it"
+        text = replan.message(result, today)
+        tg_id = telegram_api.send(text)
+        messenger.record("week", f"[[{vault.week_name(today)}]]", text, tg_id, uuid.uuid4().hex[:6])
+        vault.publish("messenger: the plan changed")
+    return text
 
 
 def integrating() -> bool:
@@ -617,7 +641,7 @@ def _send_week_image(today: date) -> None:
 
 
 def morning() -> str:
-    """The morning summary: today, what code moved since the last summary, deadlines and doubts, then the week as
+    """The morning summary: first the plan follows the life of the user (`replan`), then today, what moved since the last summary, deadlines and doubts, then the week as
     an image. When the time of the summary is inside the quiet hours, it waits for their end."""
     wait = _quiet_left(datetime.now(config.TIMEZONE))
     if wait:
@@ -630,15 +654,20 @@ def morning() -> str:
         today = datetime.now(config.TIMEZONE).date()
         week.create_if_missing(today)
         tasks.sync(today)
-        week.reschedule(today)
+        plan = replan.run(today, "morning", _after_writing)
+        week.record_moves(plan.moves)
+        week.reschedule(today)  # what the model left, or everything when it failed
         week.refresh(today)
+        replan.remember(today)
         _point_dashboard(vault.week_name(today))
-        moves = week.take_moves(today)  # the Messenger moved most of them at midnight
+        moves = week.take_moves(today)
         ask, drop = _unclear_for_summary()
         from . import people  # imported here: people imports the Messenger, which imports this module
         answer = llm.run(request(
             "morning",
             people=people.morning_people(today),
+            why=plan.why or "none",
+            question=plan.question or "none",
             moved="\n".join(f"- {week.describe(m, today)}" for m in moves) or "none",
             week=f"1. 🎯 Intention/Week/{vault.week_name(today)}.md",
             log_yesterday=f"6. ⚙️ System/_Logs/Log {today - timedelta(days=1)}.md",
@@ -734,6 +763,8 @@ def plan_week(monday: date) -> str:
         week.refresh(monday)
         if monday <= today + timedelta(days=1):
             _point_dashboard(name)
+        if replan.ran(today):
+            replan.remember(today)  # the Planner read the situation, and may have written in it: that is no news
         vault.publish(f"planner: week {name}")
         if not plan.error and plan.text:
             tg_id = telegram_api.send(plan.text)
@@ -884,6 +915,7 @@ def user_notes() -> str | None:
                 given_up.append(path)
                 pending.pop(path)
         _save_notes_state({"last_commit": vault.git("rev-parse", "HEAD").stdout.strip(), "pending": pending})
+    follow_situation()
     if answer.error:
         _report_failure("notes", answer.text)
         if given_up:
