@@ -447,6 +447,51 @@ class TestFailures(Base):
         self.assertEqual(answer.text, "TypeError: A.with is not a function")
         self.assertFalse(answer_from({"subtype": "success", "result": "ok", "session_id": "s"}).error)
 
+    def test_the_model_that_ran_is_kept_for_status(self):
+        from types import SimpleNamespace
+        from seahorse import llm
+        from seahorse.llm.claude import answer_from
+        used = {"claude-haiku-5-5": {"outputTokens": 900}, "claude-opus-5-6": {"outputTokens": 50}}
+        self.assertEqual(answer_from({"result": "ok", "modelUsage": used}, "opus").model, "claude-opus-5-6")
+        self.assertEqual(answer_from({"result": "ok", "modelUsage": used}, "other").model, "claude-haiku-5-5")
+        self.assertEqual(answer_from({"result": "ok"}, "opus").model, "")
+        old, llm._backend = llm._backend, lambda: SimpleNamespace(run=lambda *a, **k: llm.Answer("ok", None, False, "claude-opus-5-6"))
+        try:
+            llm.run("hi", "question")
+            self.assertEqual(llm.models(), {"deep": "claude-opus-5-6"})
+        finally:
+            llm._backend = old
+            llm.MODELS_FILE.unlink(missing_ok=True)
+        for model, name in (("claude-opus-5-6", "Opus 5.6"), ("claude-haiku-4-5-20251001", "Haiku 4.5"),
+                            ("claude-sonnet-5", "Sonnet 5"), ("gpt-x", "gpt-x")):
+            self.assertEqual(llm.model_name(model), name)
+
+    def test_only_the_claude_of_the_setup_is_updated(self):
+        import os
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from seahorse.llm import claude
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(Path, "home", lambda: Path(home)), \
+                mock.patch.dict(os.environ), mock.patch.object(claude.subprocess, "run") as run:
+            for name in ("CLAUDE_BIN", "DISABLE_AUTOUPDATER", "DISABLE_UPDATES"):
+                os.environ.pop(name, None)
+            claude.update()
+            run.assert_not_called()  # no native Claude Code here
+            native = Path(home) / ".local/bin/claude"
+            native.parent.mkdir(parents=True)
+            native.touch()
+            run.return_value = subprocess.CompletedProcess([], 0, "Checking\nUp to date\n", "")
+            self.assertEqual(claude.update(), "Up to date")
+            self.assertEqual(run.call_args[0][0], [str(native), "update"])
+            run.side_effect = subprocess.TimeoutExpired("claude", 600)
+            self.assertIn("could not update", claude.update())
+            run.reset_mock()
+            os.environ["DISABLE_AUTOUPDATER"] = "1"
+            claude.update()
+            run.assert_not_called()
+
     def test_the_same_failure_is_told_once(self):
         sent, old = [], (telegram_api.send, agents.FAILURES, config.QUIET_FROM, config.QUIET_UNTIL)
         telegram_api.send = lambda text, buttons=None, chat_id=None: sent.append(text) or 1

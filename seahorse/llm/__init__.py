@@ -4,8 +4,11 @@ Claude Code or Codex. Both work with a subscription login or with an API key.
 The agents ask for a role. The role gives the model tier and the reasoning effort, and the provider turns them
 into its own models and flags.
 """
+import json
 import logging
 import os
+import re
+import threading
 from dataclasses import dataclass
 from string import Template
 
@@ -30,12 +33,16 @@ def safe_env(keep: set[str]) -> dict[str, str]:
                 secrets.add(line.split("=", 1)[0].strip())
     return {k: v for k, v in os.environ.items() if k not in secrets - keep} | AGENT_GIT
 
-# Role → (tier, effort). "fast" is for one-line jobs, "deep" for the weekly planning and the patterns.
+MODELS_FILE = config.STATE / "models.json"  # tier → the model that ran last, for /status
+_models_lock = threading.Lock()
+
+# Role → (tier, effort). "fast" is for one-line jobs, "deep" for the weekly planning, the patterns, and the
+# questions of the user: what is worth telling, or what to suggest, is a judgment.
 ROLES = {
     "classify": ("fast", "low"),
     "phrase": ("fast", "low"),
     "now": ("fast", "low"),
-    "question": ("standard", "low"),
+    "question": ("deep", "low"),
     "morning": ("standard", "low"),
     "fix": ("standard", "low"),
     "retro": ("standard", "low"),
@@ -54,6 +61,7 @@ class Answer:
     text: str
     session: str | None
     error: bool
+    model: str = ""  # the model that ran, when the provider says it
 
 
 def workdir():
@@ -99,8 +107,46 @@ def run(text: str, role: str, write: bool = False, session: str | None = None,
     tier, effort = ROLES[role]
     model = config.MODEL_OVERRIDES.get(tier)
     log.info("ai: provider=%s role=%s tier=%s write=%s web=%s", config.PROVIDER, role, tier, write, web)
-    return _backend().run(text, tier=tier, effort=effort, model=model, write=write, web=web,
-                          session=session, max_turns=max_turns, timeout=timeout)
+    answer = _backend().run(text, tier=tier, effort=effort, model=model, write=write, web=web,
+                            session=session, max_turns=max_turns, timeout=timeout)
+    if answer.model:
+        log.info("ai: role=%s ran on %s", role, answer.model)
+        _remember_model(tier, answer.model)
+    return answer
+
+
+def models() -> dict[str, str]:
+    """The model that ran last in each tier, such as {"deep": "claude-opus-5-6"}."""
+    try:
+        found = json.loads(MODELS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {tier: str(found[tier]) for tier in ("fast", "standard", "deep") if found.get(tier)} if isinstance(found, dict) else {}
+
+
+def model_name(model: str) -> str:
+    """"claude-opus-5-6" → "Opus 5.6". Another form stays as it is."""
+    m = re.fullmatch(r"claude-([a-z]+)-(\d+(?:-\d{1,2})*)(?:-\d{8})?(?:\[.*\])?", model)
+    return f"{m[1].capitalize()} {m[2].replace('-', '.')}" if m else model
+
+
+def _remember_model(tier: str, model: str) -> None:
+    with _models_lock:
+        now = models()
+        if now.get(tier) == model:
+            return
+        try:
+            MODELS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            MODELS_FILE.write_text(json.dumps(now | {tier: model}), encoding="utf-8")
+        except OSError as error:  # only /status uses it: the answer still goes out
+            log.warning("could not save the name of the model: %s", error)
+
+
+def refresh() -> str:
+    """Updates the CLI of the provider. The names "haiku", "sonnet" and "opus" mean the newest models that the
+    installed Claude Code knows, so an old one keeps Seahorse on old models."""
+    update = getattr(_backend(), "update", None)
+    return update() if update else "nothing to update"
 
 
 def available() -> tuple[bool, str]:
