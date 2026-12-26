@@ -45,7 +45,9 @@ def pop(c, x, y, k, fn, rot=0):
     c.save(); c.translate(x, y); c.scale(k, k); c.rotate(rot); fn(); c.restore()
 
 
-def pill(c, name, x, y, k, tone, rot=0, size=58):
+def pill(c, name, x, y, k, tone, rot=0):
+    size = min(58, fit(name, 235, "B600"))
+
     def draw():
         w = width(name, size, "B600")
         rr(c, -w / 2 - 38, -52, w + 76, 104, 52, paint(tone.alt))
@@ -80,9 +82,12 @@ def swim(c, t, S, end, p, T):
 
 
 def number(c, t, S, end, p, T):
-    full = str(p["value"]); digits = re_digits(full); q = lin(t, S[0], S[0] + .9)
+    """The user swims until the last text brings the number."""
+    full = str(p["value"]); digits = re_digits(full); at = S[-1]; q = lin(t, at, at + .9)
+    if len(S) > 1 and t < at + .3:
+        swim(c, t, S[:-1], end, p, T) if t < at else horse(c, 550, 1290, 820 * (1 - inx(lin(t, at, at + .25))) + 1, t, T.body, eye=T.eye)
     shown = full if q >= 1 or digits is None or digits > 99999 else full.replace(str(digits), str(int(digits * outc(q))), 1)
-    size = min(860, fit(full, 900, cap=1200)); k = spring(t - S[0], 1.6, .55) * (1 + .014 * beat(t) * (q >= 1))
+    size = min(860, fit(full, 900, cap=1200)); k = spring(t - at - (.12 if len(S) > 1 else 0), 1.6, .55) * (1 + .014 * beat(t) * (q >= 1))
     pop(c, 540, 1290, k, lambda: text(c, shown, 0, size * .35, size, T.body, align="c"))
 
 
@@ -101,7 +106,7 @@ def heart(c, t, S, end, p, T):
     k = spring(t - S[0], 1.6, .5) * (1 + .05 * beat(t))
     pop(c, 540, 1290, k, lambda: heart_path(c, 0, 0, 330, paint(T.body)))
     if t > S[0] + .5:
-        horse(c, lerp(1500, 545, outc(lin(t, S[0] + .5, S[0] + 1.7))), 1285, 330, t, T.bg if T.name == "cream" else T.eye, eye=T.body, sway=1.3)
+        horse(c, lerp(1500, 545, outc(lin(t, S[0] + .5, S[0] + 1.7))), 1345, 270, t, T.bg if T.name == "cream" else T.eye, eye=T.body, sway=1.3)
     for s in S:
         for i in range(2):
             u = lin(t, s + i * .15, s + 1.4 + i * .15)
@@ -112,15 +117,15 @@ def heart(c, t, S, end, p, T):
 def days(c, t, S, end, p, T):
     """One mark for each day of the diary, lit on the days that count."""
     marks = p["marks"]; n = len(marks); cols = max(7, math.ceil(math.sqrt(n * .92))) if n > 110 else 13 if n > 48 else 7
-    rows = math.ceil(n / cols); st = 900 / cols; sy = min(st * 1.75, 930 / rows); t0 = S[0] + .15; each = min(.02, 1.5 / n)
+    rows = math.ceil(n / cols); st = 900 / cols; sy = min(st * 1.75, 930 / rows); t0 = S[0] + .15; each = min(.02, 1.3 / n); lit = S[p.get("at", 0)] + (.3 if p.get("at") else .15)
     for i, on in enumerate(marks):
         q = spring(t - t0 - i * each, 2.4, .5)
         if q <= 0:
             continue
         x, y = 90 + st * (i % cols + .5), 850 + sy * (i // cols + .3)
         if on:
-            r = min(st, sy) * .44 * q * (1 + .10 * beat(t - (i % cols + i // cols) * .012) * (t > t0 + 1.6))
-            heart_path(c, x, y, r, paint(T.body)) if p.get("shape") == "heart" else c.drawCircle(x, y, r * .85, paint(T.body))
+            g = spring(t - lit - i * each, 2.4, .5); r = min(st, sy) * (.14 * q + .30 * g) * (1 + .10 * beat(t - (i % cols + i // cols) * .012) * (t > lit + 1.6))
+            heart_path(c, x, y, r, paint(T.body, .38 + .62 * min(1, g))) if p.get("shape") == "heart" else c.drawCircle(x, y, r * .85, paint(T.body, .38 + .62 * min(1, g)))
         else:
             c.drawCircle(x, y, min(st, sy) * .14 * q, paint(T.acc, .38))
 
@@ -130,7 +135,7 @@ def calendar(c, t, S, end, p, T):
     cells = p["cells"]; rows = math.ceil(len(cells) / 7); sy = min(150, 960 / rows); k = 0
     for i, (d, on) in enumerate(cells):
         q = spring(t - S[0] - .1 - i * .016, 2.2, .6); x, y = 90 + (i % 7) * 130.5 + 58, 850 + (i // 7) * sy + 58
-        g = spring(t - S[0] - .8 - k * .055, 2.6, .5) if on else 0; k += on
+        g = spring(t - S[p.get("at", 0)] - (.3 if p.get("at") else .8) - k * .05, 2.6, .5) if on else 0; k += on
         def draw():
             rr(c, -58, -58, 116, 116, 26, paint(T.dim, .9))
             if g > 0:
@@ -253,10 +258,11 @@ def stage(c, t, S, end, p, T):
 
 
 def versus(c, t, S, end, p, T):
-    """Two sides. The first text shows both, the next one makes the loser grow, the last one makes the winner win."""
+    """Two sides. The first text shows both, the second makes its side grow, the last one makes the winner win."""
     right = p.get("winner", "right") == "right"; mid, last = (S[1], S[-1]) if len(S) > 2 else (S[0] + .9, step(S, 1, 2.)); base = 1690
     ap = [spring(t - S[0] - .2 - i * .12, 1.7, .6) for i in (0, 1)]; win = spring(t - last + .15, 1.4, .78)
-    lose = lerp(40, 540, ioq(lin(t, mid - .1, mid + 1.1))) - 210 * min(1, max(0, win)); won = lerp(40, 150, io(lin(t, mid + .1, mid + .9))) + 440 * win
+    second = p.get("second", "both"); g = ioq(lin(t, mid - .1, mid + 1.1)); side = "right" if right else "left"; a, b = {"both": (420, 420)}.get(second, (170, 520) if second == side else (520, 170))
+    lose = lerp(40, a, g) - max(0, a - 330) * min(1, max(0, win)); won = lerp(40, b, g) + (590 - b) * win
     hs = (lose, won) if right else (won, lose); xs = (90, 560); w = 1 if right else 0; light = T.name == "cream"
     for i in (0, 1):
         col = (T.body if not light else BLUE) if i == w and t > last - .15 else (SKY if i == w else (DEEP if not light else "#9DBDF5"))
@@ -266,8 +272,8 @@ def versus(c, t, S, end, p, T):
     for i, name in enumerate((p["left"], p["right"])):
         text(c, name, xs[i] + 215, base + 125, min(58, fit(name, 420, "B600")), CREAM, t, S[0] + .25 + i * .12, face="B600", align="c")
     if ap[1] > 0:
-        j = io(lin(t, last - .6, last - .1)); a, b = xs[1 - w] + 215, xs[w] + 215; hl, hr_ = hs[1 - w], hs[w]
-        y = lerp(base - hl * ap[0], base - hr_, j) - 200 * math.sin(math.pi * j) - (60 * abs(math.sin((t - last) * math.pi)) * math.exp(-(t - last) * .9) if t > last else 0)
+        j = io(lin(t, last - .6, last - .1)); a, b = 540, xs[w] + 215
+        y = lerp(base - max(hs) * ap[0] - 50 + 14 * math.sin(t * 3), base - hs[w], j) - 120 * math.sin(math.pi * j) - (60 * abs(math.sin((t - last) * math.pi)) * math.exp(-(t - last) * .9) if t > last else 0)
         horse(c, lerp(a, b, j), y - 160, 310 * min(1, ap[0]), t, T.fg, eye=T.bg, sway=1.4, flip=(j > .5) == right, rot=(18 if right else -18) * math.sin(math.pi * j))
     confetti(c, t, last, xs[w] + 215, base - hs[w] - 40, T)
 
@@ -298,17 +304,17 @@ def paper(c, t, S, end, p, T):
 
 
 def clock(c, t, S, end, p, T):
-    hours = p["hours"]; a0 = math.radians((p.get("start", 12) % 12) * 30 - 90); R = 320; q = spring(t - S[0] - .1, 1.5, .62); turn = step(S, 1, 1.6); hr = hours * io(lin(t, S[0] + .5, turn + .3)); cy = 1290
+    hours = p["hours"]; turn_h = 15 if hours > 12 else 30; a0 = math.radians(p.get("start", 12) * turn_h - 90); R = 320; q = spring(t - S[0] - .1, 1.5, .62); turn = step(S, 1, 1.6); hr = hours * io(lin(t, S[0] + .5, turn + .3)); cy = 1290
     def draw():
         c.drawCircle(0, 0, R, paint(T.dim, 1, 56))
         for i in range(12):
             a = math.radians(i * 30); c.drawLine(math.cos(a) * (R - 60), math.sin(a) * (R - 60), math.cos(a) * (R - 84), math.sin(a) * (R - 84), paint(T.fg, .35, 7))
         if hr > 0:
-            c.drawArc(skia.Rect(-R, -R, R, R), math.degrees(a0), min(359.9, hr * 30), False, paint(T.body, 1, 56))
-        a = a0 + math.radians(hr * 30); horse(c, math.cos(a) * R, math.sin(a) * R, 150, t, T.alt if T.name != "navy" else SKY, sway=1.4, flip=math.sin(a) < 0); n = f"{int(hr + .02)}h"; text(c, n, 0, 84, 250 if hours < 10 else 200, T.body, align="c")
+            c.drawArc(skia.Rect(-R, -R, R, R), math.degrees(a0), min(359.9, hr * turn_h), False, paint(T.body, 1, 56))
+        a = a0 + math.radians(hr * turn_h); horse(c, math.cos(a) * R, math.sin(a) * R, 150, t, T.alt if T.name != "navy" else SKY, sway=1.4, flip=math.sin(a) < 0); n = f"{'~' if p.get('about') else ''}{int(hr + .02)}h"; text(c, n, 0, 84, min(250, fit(("~" if p.get("about") else "") + f"{hours}h", 400)), T.body, align="c")
     pop(c, 540, cy, q, draw)
     for i, name in enumerate(p.get("names", [])[:4]):
-        w = width(name, 58, "B600") / 2 + 40; x = 90 + w if i % 2 == 0 else 990 - w; pill(c, name, x, ((870, 890), (1710, 1690))[i // 2][i % 2] + 10 * math.sin(t * 2 + i), spring(t - S[0] - .6 - i * .5, 2.1, .5), T, (-4, 4, 3, -3)[i])
+        w = width(name, min(58, fit(name, 235, "B600")), "B600") / 2 + 40; x = 90 + w if i % 2 == 0 else 990 - w; pill(c, name, x, ((870, 890), (1710, 1690))[i // 2][i % 2] + 10 * math.sin(t * 2 + i), spring(t - S[0] - .6 - i * .5, 2.1, .5), T, (-4, 4, 3, -3)[i])
 
 
 def voice(c, t, S, end, p, T):
@@ -323,15 +329,15 @@ def voice(c, t, S, end, p, T):
 def bubbles_(c, t, S, end, p, T):
     """What people say about the user: the same words, many times, then once and big."""
     line = p["text"]; big = spring(t - S[0] - 1.6, 1.8, .55); words = line.split(); best = min(range(1, len(words) + 1), key=lambda i: max(width(" ".join(words[:i]), 100), width(" ".join(words[i:]) or " ", 100))); rows = [r for r in (" ".join(words[:best]), " ".join(words[best:])) if r]
-    z = min(66, fit(line, 390, "B600"))
+    z = min(66, fit(line, 410, "B600"))
     def bub(x, y, w, h, k, col, left, r=54):
         ax = x + 40 if left else x + w - 40; c.save(); c.translate(ax, y + h); c.scale(k, k); c.translate(-ax, -(y + h)); rr(c, x, y, w, h, r, paint(col)); s = 1 if left else -1; pa = skia.Path(); pa.moveTo(ax - 6 * s, y + h - 60); pa.lineTo(ax - 34 * s, y + h + 34); pa.lineTo(ax + 64 * s, y + h - 6); pa.close(); c.drawPath(pa, paint(col))
     for i, (x, y, left) in enumerate(((90, 830, 1), (520, 1010, 0), (90, 1190, 1), (520, 1370, 0), (90, 1550, 1))):
         k = spring(t - S[0] - .4 - i * .25, 2.2, .6)
         if k > 0:
-            c.save(); c.translate(big * (-120 if left else 120), 0); bub(x, y, 470, 130, k, DEEP if T.name != "cream" else "#9DBDF5", left); text(c, line, x + 235, y + 86, z, CREAM, align="c", face="B600", a=1 - .75 * min(1, big)); c.restore(); c.restore()
+            c.save(); c.translate(big * (-120 if left else 120), 0); bub(x, y, 470, 130, k, DEEP if T.name != "cream" else BLUE, left); text(c, line, x + 235, y + 86, z, CREAM, align="c", face="B600", a=1 - .75 * min(1, big)); c.restore(); c.restore()
     if big > 0:
-        c.save(); c.translate(540, 1270); c.rotate(-3 + 1.2 * math.sin(t * 2)); c.translate(-540, -1270); size = min(230, *(fit(r, 760) for r in rows)); h = 150 + len(rows) * size * 1.05; y = 1270 - h / 2; bub(90, y, 900, h, big * (1 + .012 * beat(t)), CREAM if T.name != "cream" else BLUE, True, 90)
+        c.save(); c.translate(540, 1270); c.rotate(-3 + 1.2 * math.sin(t * 2)); c.translate(-540, -1270); size = min(230, *(fit(r, 760) for r in rows)); h = 150 + len(rows) * size * 1.05; y = 1270 - h / 2; bub(90, y, 900, h, big * (1 + .012 * beat(t)), CREAM if T.name != "cream" else NAVY, True, 90)
         for i, r in enumerate(rows):
             text(c, r, 160, y + 75 + size * (.80 + i * 1.02), size, (NAVY, BLUE)[i] if T.name != "cream" else (CREAM, PALE)[i])
         c.restore(); c.restore()
@@ -355,12 +361,12 @@ def page(c, t, S, end, p, T):
 
 def flips(c, t, S, end, p, T):
     """A calendar that flips once for each time, then shows the last page."""
-    total = int(p["count"]); n = min(6, total); turn = step(S, 1, .6 + n * .25 + .3); times = [S[0] + .6 + i * .25 for i in range(n)]; last = max(turn, times[-1] + .4) if times else turn; times.append(last); X, Y, w, h = 200, 850, 680, 720
+    total = int(p["count"]); n = min(6, total); turn = S[-1] + .1 if len(S) > 1 else S[0] + .9 + n * .25; times = [S[0] + .6 + i * .25 for i in range(n)]; last = max(turn, times[-1] + .4) if times else turn; times.append(last); X, Y, w, h = 200, 850, 680, 720
     q = spring(t - S[0], 1.3, .72); sh = sum(9 * math.exp(-(t - a - .12) * 9) * math.sin((t - a) * 60) for a in times if t > a + .12)
     c.save(); c.translate(540, Y + h / 2 + (1 - q) * 1300); c.rotate(2 + sh * .25); c.translate(-540, -(Y + h / 2)); rr(c, X + 18, Y + 30, w, h, 44, paint("#041033", .35, blur=22)); cur = sum(t >= a for a in times)
     def pg(j):
         rr(c, X, Y, w, h, 44, paint(CREAM if T.name != "cream" else "#FFFFFF")); c.save(); c.clipRect(skia.Rect.MakeXYWH(X, Y, w, 150)); rr(c, X, Y, w, 300, 44, paint(BLUE if j > n else DEEP)); c.restore()
-        lab = p.get("last_label", "") if j > n else p["label"]; text(c, lab, 540, Y + 102, min(72, fit(lab or " ", 580, "B600")), CREAM, align="c", face="B600")
+        lab = (p.get("last_label") or "") if j > n else p["label"]; text(c, lab, 540, Y + 102, min(72, fit(lab or " ", 580, "B600")), CREAM, align="c", face="B600")
         big = str(p.get("last", "")) if j > n else f"{math.ceil(j * total / n)}×" if j else ""; size = min(430, fit(big, 580, cap=600)) if big else 1; text(c, big, 540, Y + 435 + size * .35, size, BLUE if j > n else NAVY, align="c") if big else None
     pg(cur)
     if cur > 0 and (g := lin(t, times[cur - 1], times[cur - 1] + .2)) < 1:
@@ -371,31 +377,39 @@ def flips(c, t, S, end, p, T):
 
 
 def people(c, t, S, end, p, T):
-    q = spring(t - S[0], 1.4, .65); horse(c, 545, 1290 + (1 - q) * 900, 620, t, T.body, eye=T.eye, sway=1.3)
-    spots = ((230, 900), (850, 960), (200, 1290), (880, 1380), (250, 1660), (840, 1700))
-    for i, name in enumerate(p["names"][:6]):
-        x, y = spots[i]; w = width(name, 58, "B600") / 2 + 40; pill(c, name, cl(x, 60 + w, 1020 - w), y + 12 * math.sin(t * 2 + i), spring(t - S[0] - .5 - i * .25, 2.1, .5), T, (-4, 4, 3, -3, -2, 2)[i])
+    names = p["names"][:6]; q = spring(t - S[0], 1.4, .65); turn = 1.
+    for s in S[1:]:
+        turn *= math.cos(2 * math.pi * io(lin(t, s, s + .8)))
+    c.save(); c.translate(580, 1290 + (1 - q) * 900); c.scale(turn if abs(turn) > .03 else .03, 1); horse(c, 0, 0, 560, t, T.body, eye=T.eye, sway=1.3); c.restore()
+    ys = (860, 920, 1200, 1300, 1620, 1690); when = people_at(S, len(names))
+    for i, name in enumerate(names):
+        w = width(name, min(58, fit(name, 235, "B600")), "B600") / 2 + 40; pill(c, name, 60 + w if i % 2 == 0 else 1020 - w, ys[i] + 12 * math.sin(t * 2 + i), spring(t - when[i], 2.1, .5), T, (-4, 4, 3, -3, -2, 2)[i])
+
+
+def people_at(S, n):
+    """When each name comes in: they are spread over the texts."""
+    return [S[i * len(S) // n] + .5 + .3 * (i - math.ceil(i * len(S) // n * n / len(S))) for i in range(n)]
 
 
 def rise(c, t, S, end, p, T):
     """Values that grow through the year, with the user on top of the last one."""
-    vals = [float(v) for v in p["values"]][:6]; labs = [str(v) for v in p.get("labels", [])]; n = len(vals); w = 900 / n; base = 1640; top = max(vals); t0 = S[0] + .3; gap = .32
+    vals = [float(v) for v in p["values"]][:6]; labs = [str(v) for v in p.get("labels", [])]; n = len(vals); w = 900 / n; base = 1640; top = max(vals); t0 = S[0] + .3; gap = .32; at = [t0 + i * gap for i in range(n - 1)] + [max(t0 + (n - 1) * gap, S[-1] + .2 if len(S) > 1 else 0)]
     for i, v in enumerate(vals):
-        h = 620 * v / top * spring(t - t0 - i * gap, 1.5, .62)
-        if t > t0 + i * gap:
-            rr(c, 90 + i * w + 9, base - h, w - 18, h, 24, paint(T.body if i == n - 1 else (SKY if T.name != "cream" else "#9DBDF5"), 1)); num = str(p["values"][i]); text(c, num, 90 + (i + .5) * w, base - max(h - 74, 26), min(64, fit(num, w - 40)), T.eye if i == n - 1 else NAVY, align="c", a=lin(t, t0 + i * gap + .2, t0 + i * gap + .4))
+        h = 620 * v / top * spring(t - at[i], 1.5, .62)
+        if t > at[i]:
+            rr(c, 90 + i * w + 9, base - h, w - 18, h, 24, paint(T.body if i == n - 1 else (SKY if T.name != "cream" else "#9DBDF5"), 1)); num = str(p["values"][i]); inside = 620 * v / top > 110; text(c, num, 90 + (i + .5) * w, base - (h - 74 if inside else h + 22), min(64, fit(num, w - 40)), (T.eye if i == n - 1 else NAVY) if inside else T.fg, align="c", a=lin(t, at[i] + .2, at[i] + .4))
             if i < len(labs):
-                text(c, labs[i], 90 + (i + .5) * w, base + 76, min(50, fit(labs[i], w - 14, "B600")), T.fg, align="c", face="B600", t=t, t0=t0 + i * gap)
+                text(c, labs[i], 90 + (i + .5) * w, base + 76, min(50, fit(labs[i], w - 14, "B600")), T.fg, align="c", face="B600", t=t, t0=at[i])
     pos = 0.; y = base
     for i, v in enumerate(vals):
-        k = io(lin(t, t0 + i * gap - .1, t0 + i * gap + .3)); pos = lerp(pos, i, k) if i else 0; y = lerp(y, base - 620 * v / top, k)
-    horse(c, 90 + (pos + .5) * w, y - 120, 230, t, T.fg, eye=T.bg, sway=1.4, flip=True, a=lin(t, t0, t0 + .2))
+        k = io(lin(t, at[i] - .1, at[i] + .3)); pos = lerp(pos, i, k) if i else 0; y = lerp(y, base - 620 * v / top, k)
+    horse(c, 90 + (pos + .5) * w, y - 120 - 74 * (max(vals[min(n - 1, round(pos))], 0) * 620 / top <= 110), 230, t, T.fg, eye=T.bg, sway=1.4, flip=True, a=lin(t, t0, t0 + .2))
 
 
 def check(c, t, S, end, p, T):
     at = S[-1] + .35; k = spring(t - S[0] - .1, 1.6, .6); q = lin(t, at, at + .4)
     def draw():
-        c.drawCircle(0, 0, 330, paint(T.dim if t < at else T.body)); pts = ((-150, 10), (-45, 118), (165, -112)); d = q * 451; pa = skia.Path(); pa.moveTo(*pts[0]); a = min(1, d / 151); pa.lineTo(-150 + 105 * a, 10 + 108 * a)
+        c.drawCircle(0, 0, 330 if t >= at else 300, paint(T.dim if t < at else T.body)); t < at and c.drawArc(skia.Rect(-300, -300, 300, 300), -90, 359.9 * ioq(lin(t, S[0] + .2, at)), False, paint(T.body, 1, 44)); pts = ((-150, 10), (-45, 118), (165, -112)); d = q * 451; pa = skia.Path(); pa.moveTo(*pts[0]); a = min(1, d / 151); pa.lineTo(-150 + 105 * a, 10 + 108 * a)
         if d > 151:
             b = (d - 151) / 311; pa.lineTo(-45 + 210 * b, 118 - 230 * b)
         if q > 0:
@@ -411,18 +425,20 @@ def party(c, t, S, end, p, T):
 
 def finish(c, t, S, end, p, T):
     """The finish line: a race, a course, a long project. The user crosses it at the last text."""
-    at = S[-1] + .5; G = 1600; c.drawRect(skia.Rect(0, G, W, H), paint(T.alt if T.name != "blue" else NAVY)); k = spring(t - S[0], 1.4, .7)
+    at = S[-1] + .5; G = 1600; k = spring(t - S[0], 1.4, .7)
     for x in (610, 1000):
-        c.drawLine(x, G, x, G - 700 * k, paint(T.soft, 1, 20))
+        k > .02 and c.drawLine(x, G + 40, x, G - 700 * k, paint(T.soft, 1, 20))
     for i in range(12):
         for j in range(3):
-            if (i + j) % 2 == 0:
+            if (i + j) % 2 == 0 and k > .1:
                 c.drawRect(skia.Rect.MakeXYWH(600 + i * 34.2, G - 700 * k + j * 34.2, 34.2, 34.2), paint(T.fg))
-    for i in range(9):
-        x = (i * 160 - (t * 420) % 160) - 40; rr(c, x, G + 120, 90, 14, 7, paint(CREAM, .4))
-    x = lerp(-250, 800, ioq(lin(t, S[0] + .1, at + .35))) if t < at + .4 else 800; horse(c, x, G - 215 - 34 * abs(math.sin(t * math.pi * 2)), 430, t * 1.4, T.body, eye=T.eye, sway=1.7, flip=True, rot=12); u = lin(t, at, at + .5)
-    if u < 1:
+    u = lin(t, at, at + .5); run = t if t < at + .4 else at + .4
+    if u < 1 and k > .5:
         c.drawLine(610, G - 290 + 260 * u, 1000, G - 290 + 200 * u, paint(T.acc, 1 - u, 14))
+    c.drawRect(skia.Rect(0, G, W, H), paint(T.alt if T.name != "blue" else NAVY))
+    for i in range(9):
+        x = (i * 160 - (run * 420) % 160) - 40; rr(c, x, G + 120, 90, 14, 7, paint(CREAM, .4))
+    x = lerp(-250, 330, outc(lin(t, S[0] + .1, S[0] + 1.1))) + 470 * io(lin(t, at - .45, at + .35)); horse(c, x, G - 215 - 34 * abs(math.sin(t * math.pi * 2)), 430, t * 1.4, T.body, eye=T.eye, sway=1.7, flip=True, rot=12)
     confetti(c, t, at, 800, G - 420, T)
 
 
@@ -435,26 +451,29 @@ def punch(c, t, S, end, p, T):
 
 VISUALS = {"swim": swim, "number": number, "heart": heart, "days": days, "calendar": calendar, "window": window, "journey": journey, "stage": stage, "versus": versus, "sunset": sunset, "paper": paper, "clock": clock, "voice": voice, "bubbles": bubbles_, "page": page, "flips": flips, "people": people, "rise": rise, "check": check, "party": party, "finish": finish, "punch": punch}
 ONLY = {"stage": "navy", "sunset": "navy", "punch": "cream"}  # visuals made for one tone
-HOLD = {"days": 2.3, "calendar": 2.4, "bubbles": 3.0, "clock": 1.6, "page": 1.7, "journey": 1.5, "rise": 2.4, "finish": 1.9, "check": 1.9, "voice": 2.2, "versus": 1.8}  # the least seconds that a picture needs
-LATE = ("page", "journey", "finish", "check", "voice", "versus")  # they turn at the last text: the seconds count from it
+HOLD = {"days": 2.0, "calendar": 2.2, "number": 1.8, "flips": 1.3, "bubbles": 3.0, "clock": 1.6, "page": 1.7, "journey": 1.5, "rise": 1.6, "finish": 1.9, "check": 1.9, "voice": 2.2, "versus": 1.8}  # the least seconds that a picture needs
+LATE = ("days", "calendar", "number", "flips", "rise", "page", "journey", "finish", "check", "voice", "versus")  # they turn at the last text: the seconds count from it
 
 
 def sounds(kind, S, end, p):
     """The effects of a visual, on its turns: (second, name, loudness)."""
     a, z = S[0], S[-1]; out = [(a + .05, "swim", .4)]
-    if kind in ("number", "heart", "punch"): out = [(a, "hit", .9)]
+    n = S[p.get("at", 0)]
+    if kind in ("heart", "punch"): out = [(a, "hit", .9)]
+    if kind == "number": out = [(a, "swim", .4)] * (len(S) > 1) + [(z + .12, "hit", .9)]
     if kind == "punch": out.append((a + .25, "boom", .9))
-    if kind in ("days", "calendar"): out += [(a + .3 + i * .1, "tick", .35) for i in range(14)] + [(a + 1.8, "ding", .7)]
+    if kind in ("days", "calendar"): out += [(n + .3 + i * .1, "tick", .35) for i in range(14)] + [(n + 1.8, "ding", .7)]
     if kind == "window": out += [(a + .55, "slide", .7), (z + .6, "ding", .7)]
     if kind == "journey": out += [(step(S, 1, 1.1) - .9, "whoosh", .8), (step(S, 1, 1.1) + .3, "hit", .7)]
     if kind == "stage": out += [(step(S, 1, 1.4), "boom", .8), (step(S, 1, 1.4), "crowd", .7)]
     if kind == "versus": out += [(a + .25, "pop", .5), (a + .4, "pop", .5), (z, "boom", .8), (z + .05, "win", .9)]
-    if kind == "paper": out = [(a, "slide", .6), (a + .7, "stamp", .9)]
-    if kind in ("clock", "people"): out += [(a + .6 + i * (.5 if kind == "clock" else .25), "pop", .5) for i in range(len(p.get("names", [])[:6]))]
+    if kind == "paper": out = [(a, "slide", .6)] + [(a + .7, "stamp", .9)] * bool(p.get("stamp"))
+    if kind == "clock": out += [(a + .6 + i * .5, "pop", .5) for i in range(len(p.get("names", [])[:4]))]
+    if kind == "people": out += [(at, "pop", .5) for at in people_at(S, len(p["names"][:6]))]
     if kind == "voice": out.append((z + .6, "rise" if p.get("grow") else "fall", .7))
     if kind == "bubbles": out += [(a + .4 + i * .25, "pop", .5) for i in range(5)] + [(a + 1.6, "hit", .9)]
-    if kind == "flips": out += [(a + .6 + i * .25, "flip", .8) for i in range(min(6, int(p["count"])))] + [(step(S, 1, 1.) + .1, "ding", .6)]
-    if kind == "rise": out += [(a + .3 + i * .32, "pop", .6) for i in range(len(p["values"]))] + [(a + .4 + len(p["values"]) * .32, "win", .7)]
+    if kind == "flips": out += [(a + .6 + i * .25, "flip", .8) for i in range(min(6, int(p["count"])))] + [(z + .15 if len(S) > 1 else a + .9 + min(6, int(p["count"])) * .25, "ding", .6)]
+    if kind == "rise": out += [(a + .3 + i * .32, "pop", .6) for i in range(len(p["values"]) - 1)] + [(max(z + .2 if len(S) > 1 else 0, a + .3 + (len(p["values"]) - 1) * .32) + .1, "win", .7)]
     if kind in ("check", "finish"): out += [(z + .45, "ding" if kind == "check" else "boom", .9), (z + .5, "win", .8)]
     if kind == "party": out.append((a + .4, "win", .8))
     return out

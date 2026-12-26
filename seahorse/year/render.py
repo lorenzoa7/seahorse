@@ -4,6 +4,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,8 +17,14 @@ MAX_MB = 45  # a bot sends files of 50 MB at most
 
 def words(year: int) -> dict:
     """The few texts that every film has, in the language of the user."""
-    return {"opening": i18n.t("year.opening", name=config.USER_NAME), "missed": i18n.t("year.missed"),
-            "goodbye": i18n.t("year.goodbye", year=year + 1, name=config.USER_NAME), "months": i18n.words("year.months")}
+    from .draw import missing
+    name = config.USER_NAME.strip()
+    if missing(name):  # letters that the font does not have: the film goes without the name
+        name = ""
+    def said(key, **values):
+        return re.sub(r"\s*,\s*(?=\.|$)", "", i18n.t(key, name=name, **values))
+    return {"opening": said("year.opening"), "goodbye": said("year.goodbye", year=year + 1), "missed": i18n.t("year.missed"),
+            "months": i18n.words("year.months"), "span": i18n.t("year.span")}
 
 
 def _part(job: str, first: int, last: int, out: str) -> None:

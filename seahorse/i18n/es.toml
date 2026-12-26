@@ -628,4 +628,5 @@ not_paused = "No estoy en pausa."
 opening = "Tu año, {name}."
 missed = "No pudo ser"
 goodbye = "Feliz {year}, {name}."
+span = "En el diario, de {first} a {last}"
 months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]

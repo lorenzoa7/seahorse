@@ -11,7 +11,7 @@ import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
-from .. import config, llm, notes
+from .. import config, i18n, llm, notes
 
 log = logging.getLogger(__name__)
 
@@ -24,25 +24,25 @@ LANDS = ("hills", "beach", "country", "city")
 PICTURES = {
     "journey": ("from one place to another. A move, a change of city", {"from": LANDS, "to": LANDS, "sign": "24?"}),
     "window": ("a plane window. A trip by plane", {}),
-    "number": ("one giant number. Years together, a record", {"value": "6"}),
+    "number": ("one giant number, that comes in with the last text. Years together, a record", {"value": "6"}),
     "days": ("one mark for each day of the diary, lit on the days counted. A person or a habit. Needs `count`", {"shape": ("heart", "dot")}),
     "calendar": ("up to 6 weeks, the days counted lit. Something intense for a short time. Needs `count`", {}),
     "stage": ("a stage with lights. A concert, a bar, a talk", {}),
-    "versus": ("two sides that grow until one wins, at the last text. A surprise result, a choice", {"left": "16", "right": "16", "winner": ("left", "right")}),
+    "versus": ("two sides. The first text shows both, the second is about the side that loses, the last one says who won. `second` is the side of the second text. A surprise result, a choice", {"left": "16", "right": "16", "winner": ("left", "right"), "second": ("left", "right", "both")}),
     "sunset": ("a big sun between palm trees. A day off, a holiday, a launch", {}),
     "paper": ("a document. A contract, a diploma, a permission", {"title": "12", "stamp": "8?"}),
-    "clock": ("the hours of one long day, with the people around it", {"hours": "int", "start": "int", "names": "list"}),
+    "clock": ("the hours of one long day, with up to 4 people around it. `about` when the note gives no exact time", {"hours": "int", "start": "int", "about": "bool", "names": "list"}),
     "voice": ("a voice wave that dies at the last text, or wakes up with `grow`", {"grow": "bool?"}),
-    "bubbles": ("the same words said by many people, then big. What others say about the user", {"text": "26"}),
+    "bubbles": ("the same words said by many people, then big. What others say about the user", {"text": "22"}),
     "page": ("pages being written, that go on at the second text. A book, a study", {"title": "24"}),
-    "flips": ("a calendar that flips once for each time, then shows the last page. Something postponed", {"times": "int", "label": "16", "last": "6", "last_label": "16?"}),
+    "flips": ("a calendar that flips once for each time, then shows the last page at the last text. Something postponed", {"times": "int", "label": "16", "last": "6", "last_label": "16?"}),
     "people": ("the user with names around", {"names": "list"}),
-    "rise": ("values that grow. An evolution with numbers", {"values": "numbers", "labels": "list"}),
+    "rise": ("values that grow. An evolution with numbers. A text says what they are", {"values": "numbers", "labels": "list"}),
     "check": ("a big check mark, at the last text. A goal met", {}),
     "party": ("confetti. A party, a graduation", {}),
     "finish": ("a finish line, crossed at the last text. A race, a long project", {}),
     "heart": ("a big heart. Love, a birth", {}),
-    "punch": ("only words, filling the screen: one text of at most 5 words. The turn of the scene before it", {"carry": ("work", "nothing")}),
+    "punch": ("only words, filling the screen: one text of at most 5 words. The turn of the scene before it, of the same month", {"carry": ("work", "nothing")}),
 }
 
 
@@ -98,6 +98,15 @@ def count(words: list[str], first: date, last: date) -> dict[date, bool]:
     return {day: bool(look.search(text)) for day, text in journal(first, last).items()}
 
 
+def _steady(first: date, last: date) -> date:
+    """The day when the diary really starts: one entry alone, months before the others, is not a diary."""
+    days = list(journal(first, last))
+    for i, day in enumerate(days):
+        if len([d for d in days[i:] if (d - day).days < 30]) >= 5:
+            return day
+    return first
+
+
 # ---- checking ---------------------------------------------------------------------------------------------
 
 def read(answer: str) -> dict:
@@ -112,11 +121,15 @@ def read(answer: str) -> dict:
 
 def check(script: dict, year: int) -> dict:
     """The script with its counts done, ready for the film. Raises `Problems` with everything that is wrong."""
-    bad, seen, scenes = [], set(), []
+    bad, seen, scenes, before = [], set(), [], {}
+    bad += [f"You are not sure of this: {doubt} Cut or rewrite that moment, and leave `doubts` empty." for doubt in script.get("doubts") or []]
     for number, scene in enumerate(script["scenes"], 1):
         where = f"Scene {number} ({scene.get('picture')})"
         try:
             scenes.append(_scene(scene, year, seen, lambda text: bad.append(f"{where}: {text}")))
+            if scene["picture"] == "punch" and (before.get("part"), before.get("when")) != (scene.get("part"), scene.get("when")):
+                bad.append(f"{where}: it is the turn of the scene before it, so it needs the same `part` and `when`.")
+            before = scene
         except (TypeError, ValueError, AttributeError, KeyError) as error:
             bad.append(f"{where}: a field has the wrong form ({error}).")
     coming = script.get("next") or []
@@ -125,6 +138,7 @@ def check(script: dict, year: int) -> dict:
             bad.append(f"Next {n}: {text}")
         for part, most in (("small", 4), ("big", 4)):
             _text(str(item.get(part) or ""), say, most, item.get("facts") or [], year)
+        _numbers([item.get("small"), item.get("big")], item.get("facts") or [], year, say)
         _facts(item.get("facts"), say)
         item["big"] = str(item.get("big") or "").strip()
         item["big"] += "" if item["big"].endswith((".", "?")) else "."
@@ -139,7 +153,10 @@ def check(script: dict, year: int) -> dict:
         bad.append("At most two scenes about what did not happen.")
     if bad:
         raise Problems(bad)
-    scenes.sort(key=lambda s: (s["part"] == "missed", s["when"] if s["part"] == "year" else ""))
+    last = f"{year}-01"
+    for scene in scenes:  # a scene with no month stays after the one before it
+        scene["order"] = last = scene["when"] or last
+    scenes.sort(key=lambda s: (s["part"] == "missed", s.pop("order") if s["part"] == "year" else ""))
     return {"year": year, "scenes": scenes, "next": [{"small": i["small"], "big": i["big"]} for i in coming]}
 
 
@@ -153,7 +170,8 @@ def _scene(scene: dict, year: int, seen: set, say) -> dict:
     seen.add(picture)
     if scene.get("part") not in ("year", "missed"):
         say('`part` is "year" or "missed".')
-    if not re.fullmatch(rf"{year}-(0[1-9]|1[0-2])", str(scene.get("when"))):
+    when = scene.get("when")
+    if when and not re.fullmatch(rf"{year}-(0[1-9]|1[0-2])", str(when)):
         say(f"`when` is not a month of {year}.")
     most = 1 if picture == "punch" else 3
     if not 1 <= len(texts) <= most:
@@ -161,14 +179,25 @@ def _scene(scene: dict, year: int, seen: set, say) -> dict:
     if picture == "versus" and len(texts) < 2:
         say("it needs at least 2 texts: the last one says who won.")
     shown = _show(PICTURES[picture][1], show, say)
-    texts = _count(scene.get("count"), picture, texts, shown, year, say)
     facts = scene.get("facts") or []
+    _numbers([*texts, *(shown.get(k) for k in ("value", "values", "times", "last", "stamp", "title", "text")), *([] if shown.get("about") else [shown.get("hours")])], facts, year, say)
+    if plain(str(shown.get("sign", "-"))) in plain(" ".join(texts)):
+        shown.pop("sign", None)
+    if when and scene.get("part") == "year":
+        _month(texts, int(str(when)[5:7]), say)
+    cited = " ".join(plain(path.read_text(encoding="utf-8")) for path in filter(None, (_note(fact) for fact in facts)))
+    for name in shown.get("names", []):
+        if plain(name) not in cited:
+            say(f"{name} is in `show.names`, but in no note of `facts`.")
+    if picture == "clock" and len(shown.get("names", [])) > 4:
+        say("`show.names` takes 4 names at most.")
+    texts = _count(scene.get("count"), picture, texts, shown, year, say)
     for text in texts:
         _text(text, say, 5 if picture == "punch" else WORDS, facts, year)
     _facts(facts, say)
     if picture == "number" and str(shown.get("value", "")) in re.findall(r"\d+", " ".join(texts)):
         say("the picture already shows the number: take it out of the text.")
-    return {"part": scene.get("part"), "when": str(scene.get("when")), "picture": picture, "texts": texts, "show": shown}
+    return {"part": scene.get("part"), "when": str(when) if when else None, "picture": picture, "texts": texts, "show": shown}
 
 
 def _show(fields: dict, show: dict, say) -> dict:
@@ -183,19 +212,23 @@ def _show(fields: dict, show: dict, say) -> dict:
         elif isinstance(kind, tuple):
             found[name] = value if value in kind else say(f"`show.{name}` must be one of {', '.join(kind)}.")
         elif kind == "int":
-            found[name] = max(0, min(24, int(value)))
+            found[name], most = int(value), 99 if name == "times" else 24
+            if not (0 if name == "start" else 1) <= found[name] <= most:
+                say(f"`show.{name}` must be between 1 and {most}.")
         elif kind == "bool":
             found[name] = bool(value)
         elif kind == "numbers":
             found[name] = [float(v) if float(v) % 1 else int(v) for v in value]
             if not 2 <= len(value) <= 6 or min(found[name]) < 0 or not max(found[name]):
                 say(f"`show.{name}` needs 2 to 6 numbers, none below zero.")
+            elif found[name][-1] < max(found[name]):
+                say(f"`show.{name}` must end with its highest number: this picture is about something that grows.")
         elif kind == "list":
-            found[name] = [str(v) for v in value][:6]
-            if max(len(v) for v in found[name]) > 12:
-                say(f"`show.{name}` has a name longer than 12 characters.")
+            found[name] = [str(v).strip() for v in value if str(v).strip()][:6]
+            if max(map(len, found[name]), default=99) > 12:
+                say(f"`show.{name}` needs names of at most 12 characters.")
         else:
-            found[name] = str(value)
+            found[name] = str(value).strip()
             if len(found[name]) > int(kind):
                 say(f"`show.{name}` is longer than {kind} characters.")
     return found
@@ -209,6 +242,7 @@ def _count(asked: dict | None, picture: str, texts: list[str], shown: dict, year
         return texts
     first, last = (date.fromisoformat(str(asked[k])[:10]) for k in ("from", "to"))
     first, last = max(first, date(year, 1, 1)), min(last, date(year, 12, 31))
+    first = max(first, _steady(first, last))
     days = count(asked.get("words") or [], first, last)
     hits = [day for day, on in days.items() if on]
     if len(hits) < 3:
@@ -217,12 +251,13 @@ def _count(asked: dict | None, picture: str, texts: list[str], shown: dict, year
     if picture == "days" and "{total}" not in " ".join(texts):
         say("{n} says little without {total}: write both.")
     if picture == "days":
-        shown["marks"] = list(days.values())
+        shown["marks"], shown["span"] = list(days.values()), [min(days).month, max(days).month]
     if picture == "calendar":
         first, last = hits[0], hits[-1]
         if (last - first).days >= 42:
             say(f"the days counted go from {first} to {last}: more than 6 weeks. Use the picture `days`, or a shorter period.")
         shown["cells"] = [(d.day, d in hits) for d in (first + timedelta(i) for i in range((last - first).days + 1))]
+    shown["at"] = next((i for i, text in enumerate(texts) if "{n}" in text), 0)
     weeks = round(((last - first).days + 1) / 7)
     values = {"n": len(hits), "total": len(days), "weeks": weeks}
     return [re.sub(r"\{(n|total|weeks)\}", lambda m: str(values[m.group(1)]), text) for text in texts]
@@ -244,13 +279,32 @@ def _text(text: str, say, most: int, facts: list, year: int) -> None:
             say(f'"{quoted}" is between quotation marks, but no fact has these exact words.')
 
 
+def _numbers(places: list, facts: list, year: int, say) -> None:
+    """Each number that the film shows is in a quote. The ones that code counts are still {n} here."""
+    known = {int(n) for fact in facts for n in re.findall(r"\d+", str(fact.get("quote", "")))} | {year, year + 1}
+    for n in re.findall(r"\d+", " ".join(str(p) for p in places if p is not None)):
+        if int(n) not in known and int(n) > len(facts):  # five changes can have five facts
+            say(f"the number {n} is in no quote of `facts`. Add the quote that has it, or take it out.")
+
+
+def _month(texts: list[str], month: int, say) -> None:
+    said = plain(" ".join(texts)).split()
+    for i, name in enumerate(i18n.words("year.months"), 1):
+        if i != month and any(word.strip(".,:") == plain(name) for word in said):
+            say(f"a text says {name}, but `when` is another month.")
+
+
+def _note(fact: dict) -> Path | None:
+    path = (config.VAULT / str(fact.get("note", ""))).resolve()
+    return path if path.is_relative_to(config.VAULT.resolve()) and path.is_file() else None
+
+
 def _facts(facts: list | None, say) -> None:
     if not facts:
         return say("it has no fact with the note and the quote that prove it.")
-    root = config.VAULT.resolve()
     for fact in facts:
-        path, quote = (config.VAULT / str(fact.get("note", ""))).resolve(), plain(str(fact.get("quote", "")))
-        if not path.is_relative_to(root) or not path.is_file():
+        path, quote = _note(fact), plain(str(fact.get("quote", "")))
+        if not path:
             say(f"the note `{fact.get('note')}` does not exist.")
         elif len(quote) < 8 or quote not in plain(path.read_text(encoding="utf-8")):
             say(f"the quote \"{fact.get('quote')}\" is not in `{Path(str(fact.get('note'))).name}`. Copy the exact words.")
@@ -258,23 +312,27 @@ def _facts(facts: list | None, say) -> None:
 
 # ---- writing ----------------------------------------------------------------------------------------------
 
-def length(script: dict) -> float:
-    from .film import Film
-    return Film(script, {"opening": "", "missed": "", "goodbye": "", "months": [""] * 12}).total
+def tried(script: dict) -> list[str]:
+    """What only a drawing shows: a film too long, letters too small, letters that the font does not have."""
+    from .film import Film, proof
+    from .render import words
+    texts = words(script["year"]); seconds = Film(script, texts).total
+    long = [f"The film lasts {seconds:.0f} seconds, and the longest is {LONGEST}. Cut the weakest scene, or the texts that only prepare."]
+    return long * (seconds > LONGEST) + proof(script, texts)
 
 
-def write(year: int) -> dict:
-    """The checked script of the year. The model gets the problems of its answer, twice at most."""
-    text, session = llm.prompt("year", year=year, next_year=year + 1, visuals=pictures()), None
+def write(year: int, asked: str = "") -> dict:
+    """The checked script of the year. The model gets the problems of its answer, twice at most.
+    `asked`: what the user wants in the film or out of it, in their own words."""
+    text, session = llm.prompt("year", year=year, next_year=year + 1, visuals=pictures(), asked=asked.strip() or "nothing"), None
     for attempt in range(TRIES):
         answer = llm.run(text, "year", session=session, max_turns=80, timeout=900)
         if answer.error:
             raise RuntimeError(f"the script of the year failed: {answer.text[:200]}")
         try:
             script = check(read(answer.text), year)
-            seconds = length(script)
-            if seconds > LONGEST:
-                raise Problems([f"The film lasts {seconds:.0f} seconds, and the longest is {LONGEST}. Cut the weakest scene, or the texts that only prepare."])
+            if found := tried(script):
+                raise Problems(found)
             return script
         except Problems as problems:
             log.info("year: answer %d has %d problems: %s", attempt + 1, len(problems.found), problems)

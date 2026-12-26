@@ -8,12 +8,14 @@ What an editor would fix by hand is a rule here:
 """
 from datetime import date
 
+from . import draw
 from .draw import *
 from .visuals import HOLD, LATE, ONLY, TONES, VISUALS, backdrop, confetti, sounds
 
 FPS, BAR, BEAT, TURN = 30, 2., .5, .72  # TURN: seconds of a transition between two scenes
 LEFT, WIDE, HEAD, FOOT = 90, 900, 285, 770  # the area of the words
-KINDS = ("wave", "iris", "drop", "push", "iris", "wave", "push2", "drop")
+KINDS = ("wave", "iris", "drop")
+LEAST = 40  # the smallest letters, in pixels of a canvas 1080 wide
 
 
 # ---- words ------------------------------------------------------------------------------------------------
@@ -36,6 +38,8 @@ def layout(line, big=150, small=80, room=FOOT - HEAD, face="B600"):
     parts = [(p.strip(), i % 2 == 1) for i, p in enumerate(line.split("*")) if p.strip()] if line.count("*") == 2 else [(line, True)]
     if len(parts) > 1 and not parts[-1][1] and not re_word(parts[-1][0]):  # a full stop alone goes with the word before it
         parts = [*parts[:-2], (parts[-2][0] + parts[-1][0], parts[-2][1])]
+    if len(parts) > 1 and not parts[0][1] and len(parts[0][0]) < 4:  # "O", "Mas": too short for a line of its own
+        parts = [(f"{parts[0][0]} {parts[1][0]}", True), *parts[2:]]
     rows = []
     for words, strong in parts:
         words = words.split(); most, f = (big, "B800") if strong else (small, face); options = []
@@ -81,18 +85,18 @@ class Scene:
         return s.bars * BAR
 
 
-def moment(item, tone, months, label):
+def moment(item, tone, words):
     """The scene of one moment: when each of its texts comes in, and how many bars it lasts."""
     kind, texts, show = item["picture"], item["texts"], item["show"]; S = [.5]; need = [seconds(x) for x in texts]; hold = HOLD.get(kind, 0.)
     if kind in LATE:  # the picture turns at the last text, or at the first one
-        need[-1] = max(need[-1], hold)
+        need[show.get("at", -1)] = max(need[show.get("at", -1)], hold)
     if kind == "flips":  # its count ends before the second text
-        show = {**show, "count": show["times"]}; need[0] = max(need[0], .9 + .25 * min(6, show["times"])) + (1.3 if len(texts) == 1 else 0)
+        show = {**show, "count": show["times"]}; need[0] = max(need[0] + (hold if len(texts) == 1 else 0), .9 + .25 * min(6, show["times"]) + (hold if len(texts) == 1 else 0))
     if kind == "clock" and len(texts) == 1:
         need[0] = max(need[0], 3.4)
     for n in need[:-1]:
         S.append(math.ceil((S[-1] + n + .35) / BEAT) * BEAT)
-    bars = max(2, math.ceil((max(S[-1] + need[-1], S[0] + hold) + .35) / BAR)); end = bars * BAR - .3
+    bars = max(2, math.ceil((max(S[-1] + need[-1], S[0] + hold + .4) + .35) / BAR)); end = bars * BAR - .3
     if len(S) > 1 and (spare := math.floor((end - S[-1] - need[-1]) / BEAT / 2)) > 0:  # what is left goes to all of them
         S = [S[0]] + [x + spare * BEAT * i / (len(S) - 1) // BEAT * BEAT for i, x in enumerate(S[1:], 1)]
     picture = VISUALS[kind]
@@ -102,9 +106,12 @@ def moment(item, tone, months, label):
         for i, line in enumerate(texts):
             (words_big if kind == "punch" else words_at)(c, line, t, S[i], S[i + 1] - .38 if i + 1 < len(S) else None, tone)
         if item["part"] == "missed":
-            text(c, label, LEFT, 205, 60, tone.acc, t, .15, face="B600")
+            text(c, words["missed"], LEFT, 205, 60, tone.acc, t, .15, face="B600")
+        if show.get("span"):
+            first, last = (words["months"][m - 1] for m in show["span"]); line = words["span"].format(first=first, last=last) if first != last else first
+            text(c, line, LEFT, 1800, min(48, fit(line, WIDE, "B600")), tone.soft, t, S[0] + .4, face="B600")
     hits = sounds(kind, S, end, show); scene = Scene(draw, bars, kind, hits=hits, mood="break" if item["part"] == "missed" else "drive" if kind in ("calendar", "punch", "party", "finish") else "full")
-    scene.tone, scene.month = tone, int(item["when"][5:]) if item["part"] == "year" else None
+    scene.tone, scene.month = tone, int(item["when"][5:]) if item["part"] == "year" and item["when"] else None
     return scene
 
 
@@ -174,16 +181,21 @@ def opening(year, line):
 
 def coming(old, new, items):
     """The year turns, goes up, and what comes in the next one is listed."""
-    gap = 1.5; first = 2.; bars = math.ceil((first + gap * len(items) + 1.2) / BAR)
+    gap = 1.5; first = 2.; lists = [(i["small"], layout(i["big"], big=128, room=250)) for i in items]; bars = math.ceil((first + gap * len(items) + 1.2) / BAR)
 
     def draw(c, t):
         water(c, t, "blue"); bubbles(c, t, a=.4, burst=.8); z = ioq(lin(t, 1.2, 1.9)); s = lerp(1, .32, z); c.save(); c.translate(lerp(0, 61, z), lerp(0, 84, z)); c.scale(s, s)
         digits(c, t, -.4 if t < 0 else 0., old, new, CREAM) if z < .02 else (text(c, new[:2], 90, 800, YS, CREAM), text(c, new[2:], lerp(90, 90 + width(new[:2], YS) + YS * .03, z), lerp(1440, 800, z), YS, CREAM)); c.restore()
         horse(c, lerp(lerp(1400, 870, outc(lin(t, .4, 1.3))), 900, z), lerp(1120, 370, z), lerp(700, 330, z), t, mix(DEEP, CREAM, z), eye=CREAM if z < .5 else BLUE, sway=1.4, rot=-5)
-        for i, item in enumerate(items):
-            t0 = first + i * gap; y = 640 + i * 370; text(c, item["small"], LEFT, y, min(96, fit(item["small"], WIDE, "B600")), PALE, t, t0, face="B600"); text(c, item["big"], LEFT, y + 122, min(130, fit(item["big"], WIDE)), CREAM, t, t0 + .1)
+        y = 640 + (3 - len(items)) * 130
+        for i, (small, rows) in enumerate(lists):
+            t0 = first + i * gap; size = min(x[1] for x in rows); lead = min(88, size / 1.2, fit(small, WIDE, "B600")); text(c, small, LEFT, y, lead, "#EAF1FF", t, t0, face="B600")
+            for line, _, _ in rows:
+                y += size * 1.0 if line == rows[0][0] else size * 1.02; text(c, line, LEFT, y, size, CREAM, t, t0 + .1)
+            y += 74
             if i < len(items) - 1:
-                c.drawLine(LEFT, y + 196, LEFT + WIDE * outx(lin(t, t0, t0 + .7)), y + 196, paint(CREAM, .35, 4))
+                c.drawLine(LEFT, y, LEFT + WIDE * outx(lin(t, t0, t0 + .7)), y, paint(CREAM, .35, 4))
+            y += 130
     return Scene(draw, bars, "coming", "cut", [(0., "boom", 1.), (.02, "win", .7), *((first + i * gap, "pop", .6) for i in range(len(items)))], "finale")
 
 
@@ -203,9 +215,10 @@ class Film:
     def __init__(s, script, words):
         """`words`: the few texts that are the same in each film: opening, missed, goodbye, months."""
         year = str(script["year"]); after = str(script["year"] + 1); s.words = words; items = script["scenes"]
-        body = [moment(item, tone, words["months"], words["missed"]) for item, tone in zip(items, tones(items))]
+        body = [moment(item, tone, words) for item, tone in zip(items, tones(items))]
         for i, scene in enumerate(body):
             scene.turn = KINDS[i % len(KINDS)]
+            scene.item = items[i]
         s.scenes = [opening(year, words["opening"]), *body, coming(year, after, script["next"]), goodbye(words["goodbye"])]; t = 0.
         for scene in s.scenes:
             scene.start = t; t += scene.length
@@ -293,3 +306,26 @@ class Painter:
         for j in range(s.blur):
             s.draw(t + (j / s.blur - .5) * .6 / FPS); total += s.px
         return (total // s.blur).astype(np.uint8)
+
+
+def proof(script, words):
+    """Draws each scene in small before the film is made. What it finds goes back to the writer of the script."""
+    bad, film = [], Film(script, words)
+    for a, b in zip(film.body, film.body[1:]):
+        if a.tone is b.tone:
+            bad.append(f"`{a.kind}` and `{b.kind}` have the same background: put another scene between them.")
+    px = np.zeros((160, 90, 4), np.uint8); c = skia.Surface(px).getCanvas()
+    for scene in film.scenes[1:]:
+        draw.SEEN = set()
+        try:
+            for i in range(int(scene.length * 4)):
+                c.save(); c.scale(90 / W, 90 / W); scene.draw(c, i / 4); c.restore()
+            small = {x for x, size in draw.SEEN if size < LEAST and x.strip()}; strange = {ch for x, _ in draw.SEEN for ch in missing(x)}
+            bad += [f"`{scene.kind}`: \"{x}\" is too long, and its letters come out too small. Make it shorter." for x in sorted(small)]
+            if strange:
+                bad.append(f"`{scene.kind}`: the film cannot draw {' '.join(sorted(strange))}. Write it with other letters.")
+        except (ValueError, TypeError, KeyError, IndexError, ZeroDivisionError, AttributeError) as error:
+            bad.append(f"`{scene.kind}` cannot be drawn with this `show` ({error}).")
+        finally:
+            draw.SEEN = None
+    return bad

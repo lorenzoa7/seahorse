@@ -645,4 +645,5 @@ not_paused = "I am not paused."
 opening = "Your year, {name}."
 missed = "Not this year"
 goodbye = "Happy {year}, {name}."
+span = "From the diary, {first} to {last}"
 months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]

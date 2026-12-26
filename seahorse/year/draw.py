@@ -48,6 +48,7 @@ class Face:
 FACES={'B600':Face(str(ASSETS/'BricolageGrotesque-SemiBold.ttf')),'B800':Face(str(ASSETS/'BricolageGrotesque-ExtraBold.ttf'))}
 @functools.lru_cache(4000)
 def shape(txt,size,face='B800',track=-.025):
+    if not txt.strip(): return [],0.
     F=FACES[face]; b=hb.Buffer(); b.add_str(txt); b.guess_segment_properties(); hb.shape(F.hb,b,{'kern':True,'liga':False})
     x=0; out=[]; wi=0; k=size/F.upem
     for inf,pos in zip(b.glyph_infos,b.glyph_positions):
@@ -62,6 +63,7 @@ def text(c,txt,x,y,size,col,t=9e9,t0=0,t1=None,face='B800',track=-.025,align='l'
     """Kinetic line: each letter (or word) rises from behind the baseline; leaves upward."""
     if t<t0 or (t1 is not None and t>t1+.6): return 0
     gs,w=shape(txt,size,face,track)
+    if SEEN is not None: SEEN.add((txt,round(size)))
     if align=='c': x-=w/2
     if align=='r': x-=w
     k=size/1000; p=paint(col,a); settled=t>t0+dur+st*len(gs) and (t1 is None or t<t1) and not wave
@@ -80,7 +82,9 @@ def text(c,txt,x,y,size,col,t=9e9,t0=0,t1=None,face='B800',track=-.025,align='l'
         if abs(r)>.05: c.rotate(r)
         c.drawPath(pa,p); c.restore()
     c.restore(); return w
-def fit(txt,maxw,face='B800',track=-.025,cap=400): return min(cap,maxw/width(txt,1000,face,track)*1000)
+def fit(txt,maxw,face='B800',track=-.025,cap=400): return min(cap,maxw/(width(txt,1000,face,track) or 1)*1000)
+SEEN=None  # a set while a script is tried out: each (text, size) drawn
+def missing(txt): return {ch for ch in txt if not ch.isspace() and not FACES['B800'].hb.get_nominal_glyph(ord(ch))}
 # ---------- logo ----------
 def _flat():
     out=[]
@@ -141,7 +145,7 @@ half4 main(float2 p){
  float z=fract(52.9829189*fract(dot(p,float2(.06711056,.00583715))))-.5; c+=z/160.0;
  return half4(half3(c),1);}""")
 rgb=lambda h:[int(h[i:i+2],16)/255 for i in(1,3,5)]
-WATER={'blue':(BLUE,'#2F7DFF','#0F55D6',.42),'navy':(NAVY,'#0C2E80','#040E2C',.30),'mid':('#0D43B4',BLUE,'#08256B',.5)}
+WATER={'blue':(BLUE,'#2A78FF','#0F55D6',.28),'navy':(NAVY,'#0C2E80','#040E2C',.30),'mid':('#0D43B4',BLUE,'#08256B',.5)}
 _ws=skia.Surface(W//4,H//4)
 def water(c,t,kind='blue',a=1.):
     A,B_,D,ray=WATER[kind]; u=np.array([t,W/4,H/4,*rgb(A),*rgb(B_),*rgb(D),ray],np.float32)

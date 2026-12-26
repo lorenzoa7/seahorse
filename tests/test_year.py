@@ -73,6 +73,28 @@ class Script(unittest.TestCase):
         self.assertIn("`show.title` is missing", self.problems(lambda d: d["scenes"][3].update(show={})))
         self.assertIn("not in the list", self.problems(lambda d: d["scenes"][0].update(picture="explosion")))
 
+    def test_numbers_names_and_months_come_from_the_notes(self):
+        self.assertIn("number 300", self.problems(lambda d: d["scenes"][0].update(texts=["You baked *300 loaves.*"])))
+        self.assertIn("Rui is in", self.problems(lambda d: d["scenes"][0].update(picture="people", show={"names": ["Ana", "Rui"]})))
+        with mock.patch.object(script.i18n, "words", return_value=["January", "February", "March", "April"]):
+            self.assertIn("says April", self.problems(lambda d: d["scenes"][0].update(texts=["In April you opened."])))
+
+    def test_the_fields_of_a_picture_are_refused_and_not_changed(self):
+        flips = {"times": 0, "label": "dentist", "last": "8"}
+        self.assertIn("between 1 and 99", self.problems(lambda d: d["scenes"][3].update(picture="flips", show=flips)))
+        self.assertIn("highest", self.problems(lambda d: d["scenes"][0].update(picture="rise", show={"values": [9, 2], "labels": ["a", "b"]})))
+        self.assertIn("at most 12", self.problems(lambda d: d["scenes"][0].update(picture="people", show={"names": [""]})))
+
+    def test_a_doubt_is_a_problem(self):
+        self.assertIn("not sure", self.problems(lambda d: d.update(doubts=["The date is not clear."])))
+
+    def test_a_punch_is_the_turn_of_the_scene_before_it(self):
+        self.assertIn("same `part` and `when`", self.problems(lambda d: d["scenes"][1].update(picture="punch", when="2026-05", count=None, show={"carry": "work"}, texts=["You went *anyway.*"])))
+
+    def test_a_lonely_old_entry_is_not_the_start_of_the_diary(self):
+        (config.VAULT / "2. 📓 Memory/Journal/2026-01-02.md").write_text("Ana", encoding="utf-8")
+        self.assertEqual(script.check(copy.deepcopy(GOOD), 2026)["scenes"][2]["texts"], ["Ana is in *5 of 8 days.*"])
+
     def test_what_comes_next_is_still_ahead(self):
         self.assertIn("already past", self.problems(lambda d: d["next"][0].update(date="2026-12-31")))
 
@@ -89,14 +111,14 @@ class Script(unittest.TestCase):
         wrong = copy.deepcopy(GOOD)
         wrong["scenes"][0]["texts"] = ["You opened it!"]
         answers = [llm.Answer(f"<answer>{json.dumps(d)}</answer>", "s1", False) for d in (wrong, GOOD)]
-        with mock.patch.object(llm, "run", side_effect=answers) as run, mock.patch.object(script, "length", return_value=80.):
+        with mock.patch.object(llm, "run", side_effect=answers) as run, mock.patch.object(script, "tried", return_value=[]):
             self.assertEqual(len(script.write(2026)["scenes"]), 4)
         self.assertEqual(run.call_args.kwargs["session"], "s1")
         self.assertIn("no exclamation mark", run.call_args.args[0])
 
     def test_a_film_that_is_too_long_goes_back(self):
         answer = llm.Answer(f"<answer>{json.dumps(GOOD)}</answer>", "s1", False)
-        with mock.patch.object(llm, "run", return_value=answer), mock.patch.object(script, "length", return_value=120.), \
+        with mock.patch.object(llm, "run", return_value=answer), mock.patch.object(script, "tried", return_value=["The film lasts 120 seconds."]), \
                 self.assertRaises(script.Problems):
             script.write(2026)
 
