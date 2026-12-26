@@ -623,3 +623,9 @@ paused = "⏸️ En pausa. Ahora no empiezo nada: ni resumen, ni recordatorios, 
 already = "Ya estoy en pausa. Para volver, envía /resume."
 resumed = "▶️ Volví. El resumen, los recordatorios y las conversaciones vuelven a la hora de siempre. Para planificar esta semana, envía /plan."
 not_paused = "No estoy en pausa."
+
+[year]
+opening = "Tu año, {name}."
+missed = "No pudo ser"
+goodbye = "Feliz {year}, {name}."
+months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]

@@ -1,0 +1,64 @@
+"""Makes the file of the film: the frames in parts, one process for each part, then the sound.
+
+`python -m seahorse.year.render script.json film.mp4` renders a checked script.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from .. import config, i18n
+
+MAX_MB = 45  # a bot sends files of 50 MB at most
+
+
+def words(year: int) -> dict:
+    """The few texts that every film has, in the language of the user."""
+    return {"opening": i18n.t("year.opening", name=config.USER_NAME), "missed": i18n.t("year.missed"),
+            "goodbye": i18n.t("year.goodbye", year=year + 1, name=config.USER_NAME), "months": i18n.words("year.months")}
+
+
+def _part(job: str, first: int, last: int, out: str) -> None:
+    """The frames of one part. It runs in its own process: Skia and the encoder share one core."""
+    from .film import FPS, Film, Painter
+    data = json.loads(Path(job).read_text(encoding="utf-8")); painter = Painter(Film(data["script"], data["words"]), data["wide"], data["blur"])
+    ffmpeg = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{painter.wide}x{painter.high}", "-r", str(FPS), "-i", "-",
+                               "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+                               "-color_trc", "bt709", "-vf", "scale=out_color_matrix=bt709", "-threads", "1", out], stdin=subprocess.PIPE)
+    for i in range(first, last):
+        ffmpeg.stdin.write(painter.at(i / FPS).tobytes())
+    ffmpeg.stdin.close()
+    if ffmpeg.wait():
+        raise RuntimeError("ffmpeg could not write a part of the film")
+
+
+def render(script: dict, out: Path, wide: int = 1080, blur: int = 8, cores: int = 0, texts: dict | None = None) -> Path:
+    from . import score
+    from .film import FPS, Film
+    texts = texts or words(script["year"]); film = Film(script, texts); cores = cores or os.cpu_count() or 1; frames = round(film.total * FPS)
+    with tempfile.TemporaryDirectory() as folder:
+        job = Path(folder, "job.json"); job.write_text(json.dumps({"script": script, "words": texts, "wide": wide, "blur": blur}), encoding="utf-8")
+        parts = cores * 4 if cores > 1 else 1; edges = [frames * i // parts for i in range(parts + 1)]; names = [str(Path(folder, f"{i:03d}.mp4")) for i in range(parts)]
+        waiting, running = [[sys.executable, "-m", "seahorse.year.render", "--part", str(job), str(a), str(b), n] for a, b, n in zip(edges, edges[1:], names)], []
+        while waiting or running:
+            while waiting and len(running) < cores:
+                running.append(subprocess.Popen(waiting.pop(0), cwd=Path(__file__).parents[2]))
+            if running.pop(0).wait():
+                for process in running:
+                    process.kill()
+                raise RuntimeError("a part of the film failed")
+        Path(folder, "list.txt").write_text("".join(f"file '{n}'\n" for n in names)); score.write(film, Path(folder, "sound.wav"))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(Path(folder, "list.txt")), "-i", str(Path(folder, "sound.wav")), "-c:v", "copy",
+                        "-af", "loudnorm=I=-14:TP=-1:LRA=9", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", str(film.total), str(out)], check=True)
+    if out.stat().st_size > MAX_MB * 1e6 and wide > 720:
+        return render(script, out, 720, blur, cores, texts)
+    return out
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--part":
+        _part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+    else:
+        print(render(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")), Path(sys.argv[2])))

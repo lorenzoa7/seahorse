@@ -46,6 +46,7 @@ ROLES = {
     "morning": ("standard", "low"),
     "fix": ("standard", "low"),
     "retro": ("standard", "low"),
+    "year": ("deep", "medium"),
     "replan": ("standard", "high"),
     "integrator": ("standard", "medium"),
     "notes": ("standard", "medium"),

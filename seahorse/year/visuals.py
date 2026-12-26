@@ -355,13 +355,13 @@ def page(c, t, S, end, p, T):
 
 def flips(c, t, S, end, p, T):
     """A calendar that flips once for each time, then shows the last page."""
-    n = min(6, int(p["count"])); turn = step(S, 1, .6 + n * .25 + .3); times = [S[0] + .6 + i * .25 for i in range(n)]; last = max(turn, times[-1] + .4) if times else turn; times.append(last); X, Y, w, h = 200, 850, 680, 720
+    total = int(p["count"]); n = min(6, total); turn = step(S, 1, .6 + n * .25 + .3); times = [S[0] + .6 + i * .25 for i in range(n)]; last = max(turn, times[-1] + .4) if times else turn; times.append(last); X, Y, w, h = 200, 850, 680, 720
     q = spring(t - S[0], 1.3, .72); sh = sum(9 * math.exp(-(t - a - .12) * 9) * math.sin((t - a) * 60) for a in times if t > a + .12)
     c.save(); c.translate(540, Y + h / 2 + (1 - q) * 1300); c.rotate(2 + sh * .25); c.translate(-540, -(Y + h / 2)); rr(c, X + 18, Y + 30, w, h, 44, paint("#041033", .35, blur=22)); cur = sum(t >= a for a in times)
     def pg(j):
         rr(c, X, Y, w, h, 44, paint(CREAM if T.name != "cream" else "#FFFFFF")); c.save(); c.clipRect(skia.Rect.MakeXYWH(X, Y, w, 150)); rr(c, X, Y, w, 300, 44, paint(BLUE if j > n else DEEP)); c.restore()
         lab = p.get("last_label", "") if j > n else p["label"]; text(c, lab, 540, Y + 102, min(72, fit(lab or " ", 580, "B600")), CREAM, align="c", face="B600")
-        big = str(p.get("last", "")) if j > n else f"{j}×" if j else ""; size = min(430, fit(big, 580, cap=600)) if big else 1; text(c, big, 540, Y + 435 + size * .35, size, BLUE if j > n else NAVY, align="c") if big else None
+        big = str(p.get("last", "")) if j > n else f"{math.ceil(j * total / n)}×" if j else ""; size = min(430, fit(big, 580, cap=600)) if big else 1; text(c, big, 540, Y + 435 + size * .35, size, BLUE if j > n else NAVY, align="c") if big else None
     pg(cur)
     if cur > 0 and (g := lin(t, times[cur - 1], times[cur - 1] + .2)) < 1:
         c.save(); c.translate(0, Y + 14); c.scale(1, max(.001, math.cos(g * math.pi / 2))); c.translate(0, -(Y + 14)); pg(cur - 1); rr(c, X, Y, w, h, 44, paint(NAVY, .35 * g)); c.restore()
@@ -428,14 +428,15 @@ def finish(c, t, S, end, p, T):
 
 def punch(c, t, S, end, p, T):
     """No picture: the turn of a story, in words that fill the screen (see `film.words_big`). The user swims by."""
-    u = lin(t, S[0], end + .1); x = lerp(-260, 1330, u); y = 1530 - 40 * abs(math.sin((t - S[0]) * math.pi * 2)); horse(c, x, y, 380, t * 1.2, T.alt if T.name == "cream" else T.body, eye=T.bg, sway=1.5, flip=True, rot=8)
+    x = lerp(-260, 700, outc(lin(t, S[0], S[0] + 1.6))) + 34 * (t - S[0]); y = 1530 - 40 * abs(math.sin((t - S[0]) * math.pi * 2)); horse(c, x, y, 380, t * 1.2, T.alt if T.name == "cream" else T.body, eye=T.bg, sway=1.5, flip=True, rot=8)
     if p.get("carry") == "work":
         c.save(); c.translate(x + 122, y + 86); c.rotate(7 * math.sin(t * 12.5)); rr(c, -70, 0, 140, 96, 16, paint(T.acc if T.name == "cream" else SKY)); c.drawArc(skia.Rect(-30, -26, 30, 26), 180, 180, False, paint(T.acc if T.name == "cream" else SKY, 1, 11)); c.drawLine(-70, 44, 70, 44, paint(T.bg, 1, 5)); c.restore()
 
 
 VISUALS = {"swim": swim, "number": number, "heart": heart, "days": days, "calendar": calendar, "window": window, "journey": journey, "stage": stage, "versus": versus, "sunset": sunset, "paper": paper, "clock": clock, "voice": voice, "bubbles": bubbles_, "page": page, "flips": flips, "people": people, "rise": rise, "check": check, "party": party, "finish": finish, "punch": punch}
 ONLY = {"stage": "navy", "sunset": "navy", "punch": "cream"}  # visuals made for one tone
-HOLD = {"days": 2.3, "calendar": 2.4, "bubbles": 3.0, "clock": 1.6, "page": 1.7, "journey": 1.5, "rise": 2.4, "finish": 1.4, "check": 1.4}  # the least seconds of a text over them
+HOLD = {"days": 2.3, "calendar": 2.4, "bubbles": 3.0, "clock": 1.6, "page": 1.7, "journey": 1.5, "rise": 2.4, "finish": 1.9, "check": 1.9, "voice": 2.2, "versus": 1.8}  # the least seconds that a picture needs
+LATE = ("page", "journey", "finish", "check", "voice", "versus")  # they turn at the last text: the seconds count from it
 
 
 def sounds(kind, S, end, p):
