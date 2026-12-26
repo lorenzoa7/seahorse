@@ -623,3 +623,12 @@ paused = "⏸️ Pausado. Agora não começo nada: nem resumo, nem lembretes, ne
 already = "Já estou pausado. Para voltar, mande /resume."
 resumed = "▶️ Voltei. O resumo, os lembretes e as conversas voltam no horário de sempre. Para planejar esta semana, mande /plan."
 not_paused = "Não estou pausado."
+
+[year]
+trouble = "Não consegui fazer o filme do seu ano nesta máquina: {detail}. Tento de novo amanhã, e a sua carta do ano chega de qualquer jeito."
+none = "Não tem nada de {year} para mandar de novo."
+opening = "O seu ano, {name}."
+missed = "Não rolou"
+goodbye = "Feliz {year}, {name}."
+span = "No diário, de {first} a {last}"
+months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]

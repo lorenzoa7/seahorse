@@ -32,6 +32,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Con
                           filters)
 
 from . import __version__, agents, config, i18n, intro, llm, messenger, notes, now, pause, retro, settings, telegram_api, transcribe, updates, vault, week_image
+from .year import gift
 
 log = logging.getLogger(__name__)
 CORRECTION = re.compile(r"(\d{4}-\d{2}-\d{2} \d{4}(?: \d+)?)")
@@ -1108,6 +1109,12 @@ async def on_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def on_retro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    words = getattr(context, "args", None) or []
+    if len(words) == 1 and re.fullmatch(r"20\d\d", words[0]):  # the film of a year, again
+        year = int(words[0])
+        if not await asyncio.to_thread(gift.again, year):
+            await update.effective_message.reply_text(i18n.t("year.none", year=year))
+        return
     await _send_retro(update, previous=the_week_before(" ".join(getattr(context, "args", None) or [])))
 
 
@@ -1260,6 +1267,7 @@ def schedule(app: Application) -> None:
     for name, interval, first in (("messenger", 600, 90), ("notes", 300, 45)):
         jobs.run_repeating(_job(name, agents.AGENTS[name]), interval, first=first, name=name)
     jobs.run_repeating(_retry, 900, first=120, name="retry")
+    jobs.run_repeating(_job("year", gift.tick), 1800, first=300, name="year")
     jobs.run_once(_job("ai update", llm.refresh), 30, name="ai update")
     _schedule_daily(jobs)
 

@@ -26,13 +26,25 @@ flowchart LR
 
 Each claim in the vault points to the engram it came from. A trait in Identity starts as a hypothesis, becomes "supported" after three separate signals, and becomes "confirmed" only when you agree. Nothing is deleted: old understanding moves to a History section.
 
+## January 1
+
+This is a surprise. Stop here if you want to keep it.
+
+| When | What happens |
+|---|---|
+| December 27 | Seahorse prepares the machine: about 300 MB in `~/.seahorse/studio`, apart from the bot. It writes to you only if this fails |
+| December 31, at noon | It makes a short film of your year, with music, and a letter |
+| January 1, at noon | You get both. Then the film and the 300 MB leave the machine: Telegram keeps the film |
+
+The model picks the moments and writes the words, and each one needs a quote from your notes. Code checks the quotes, counts the days, draws the scenes and writes the music. Health, money and fights stay out of the film. They can come up in the letter, which goes only to you. The film is drawn on your machine, and it needs at least 15 days of diary.
+
 ## Commands
 
 | On Telegram | What it does |
 |---|---|
 | `week`, `today` | The week, or today, as an image (`semana` and `hoje` in Portuguese, `semana` and `hoy` in Spanish) |
 | `/now`, "I have 30 min" | One task for the time you have. Later, it asks if you finished |
-| `/retro`, `retro` | This week in one image. `/retro last week` shows the week before |
+| `/retro`, `retro` | This week in one image. `/retro last week` shows the week before, and `/retro 2026` sends the film of that year again |
 | `/plan` | Plans this week again, from today on |
 | `/settings` | Your settings. To change one, tell Seahorse in your words |
 | `/pause` | Seahorse starts nothing: no summary, reminders or conversations. It still saves and answers what you send |

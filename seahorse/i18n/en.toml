@@ -639,3 +639,13 @@ paused = "⏸️ Paused. I start nothing now: no summary, no reminders, no conve
 already = "I am paused already. To start again, send /resume."
 resumed = "▶️ I am back. The summary, the reminders and the conversations come at the usual times. To plan this week, send /plan."
 not_paused = "I am not paused."
+
+# The film of the year, sent on January 1.
+[year]
+trouble = "I could not make the film of your year on this machine: {detail}. I try again tomorrow, and your letter of the year arrives anyway."
+none = "There is nothing of {year} to send again."
+opening = "Your year, {name}."
+missed = "Not this year"
+goodbye = "Happy {year}, {name}."
+span = "From the diary, {first} to {last}"
+months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]

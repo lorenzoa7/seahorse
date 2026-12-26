@@ -2,6 +2,11 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.7.0
+
+New:
+- **A surprise on January 1, at noon.** Seahorse makes it from your notes, on your own machine. From December 27 it uses about 300 MB of disk, and gives them back on the day. What it is, if you cannot wait: "January 1" in `docs/reference.md`.
+
 ## 1.6.2
 
 Better:
