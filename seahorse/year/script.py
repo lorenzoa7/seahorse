@@ -318,21 +318,15 @@ def _facts(facts: list | None, say) -> None:
 
 # ---- writing ----------------------------------------------------------------------------------------------
 
-def write(year: int, asked: str = "", now: dict | None = None) -> dict:
-    """The checked script of the year. The model gets the problems of its answer, twice at most.
-    `asked`: what the user wants in the film or out of it, in their own words. `now`: the script that the user saw,
-    when only what they asked for changes."""
-    text, session = llm.prompt("year", year=year, next_year=year + 1, visuals=pictures(), asked=asked.strip() or "nothing"), None
-    if now:
-        text += ("\n### The script of now\n$user read this script and asked for the change above. Change only what they asked for and what "
-                 "depends on it, and keep every other text as it is.\n").replace("$user", config.USER_NAME) + str(now.get("source", ""))
+def write(year: int) -> dict:
+    """The checked script of the year. The model gets the problems of its answer, twice at most."""
+    text, session = llm.prompt("year", year=year, next_year=year + 1, visuals=pictures()), None
     for attempt in range(TRIES):
         answer = llm.run(text, "year", session=session, max_turns=80, timeout=900)
         if answer.error:
             raise RuntimeError(f"the script of the year failed: {answer.text[:200]}")
         try:
-            raw = read(answer.text)
-            script = check(raw, year) | {"source": json.dumps(raw, ensure_ascii=False)}
+            script = check(read(answer.text), year)
             if found := studio.tried(script):
                 raise Problems(found)
             return script

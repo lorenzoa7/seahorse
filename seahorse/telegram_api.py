@@ -183,18 +183,22 @@ def send_photo(image: bytes, caption: str = "") -> int | None:
     return r.json().get("result", {}).get("message_id")
 
 
-def send_video(path: Path, caption: str = "") -> int | None:
-    """Sends a vertical film of 1080x1920 or 720x1280, to watch in the chat itself."""
-    with open(path, "rb") as handle:
-        r = _post("sendVideo", data={"chat_id": config.USER_ID, "caption": caption, "supports_streaming": "true",
-                                     "width": 1080, "height": 1920},
-                  files={"video": ("seahorse.mp4", handle, "video/mp4")}, timeout=600)
+def send_video(film: Path | str) -> str | None:
+    """Sends a vertical film, to watch in the chat itself: a file, or the id of a film that Telegram has already.
+    Returns that id, which sends the film again when the file is gone."""
+    data = {"chat_id": config.USER_ID, "supports_streaming": "true", "width": 1080, "height": 1920}
+    if isinstance(film, str):
+        r = _post("sendVideo", data=data | {"video": film}, timeout=60)
+    else:
+        with open(film, "rb") as handle:
+            r = _post("sendVideo", data=data, files={"video": ("seahorse.mp4", handle, "video/mp4")}, timeout=600)
     if r is None:
         return None
     if not r.ok:
         log.error("telegram sendVideo: %s", r.text[:300])
         return None
-    return r.json().get("result", {}).get("message_id")
+    result = r.json().get("result", {})
+    return (result.get("video") or result.get("document") or {}).get("file_id")
 
 
 def send_document(path: Path, caption: str = "") -> int | None:

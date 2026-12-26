@@ -26,14 +26,15 @@ flowchart LR
 
 Each claim in the vault points to the engram it came from. A trait in Identity starts as a hypothesis, becomes "supported" after three separate signals, and becomes "confirmed" only when you agree. Nothing is deleted: old understanding moves to a History section.
 
-## The film of the year
+## January 1
+
+This is a surprise. Stop here if you want to keep it.
 
 | When | What happens |
 |---|---|
-| December 27 | Seahorse prepares the machine: about 300 MB in `~/.seahorse/studio`, apart from the bot |
-| December 30, at noon | You get the moments of the film. Tap the button, or reply with a change, in text or voice |
-| December 31, in the evening | With no answer from you, it makes the film with those moments |
-| January 1, at noon | You get the film and the letter |
+| December 27 | Seahorse prepares the machine: about 300 MB in `~/.seahorse/studio`, apart from the bot. It writes to you only if this fails |
+| December 31, at noon | It makes a short film of your year, with music, and a letter |
+| January 1, at noon | You get both. Then the film and the 300 MB leave the machine: Telegram keeps the film |
 
 The model picks the moments and writes the words, and each one needs a quote from your notes. Code checks the quotes, counts the days, draws the scenes and writes the music. Health, money and fights stay out of the film. They can come up in the letter, which goes only to you. The film is drawn on your machine, and it needs at least 15 days of diary.
 

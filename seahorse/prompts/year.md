@@ -9,7 +9,7 @@ Start with `1. 🎯 Intention/Goals/` and `How I changed` in `4. 🪞 Identity/I
 - The person who came up the most. Say who the person is before any count.
 - What did not happen: one big goal of the year and, at most, one small funny thing. Never a small task from the list. Say too what did move. The counters of a task, such as `moved`, count what Seahorse did by itself: use them only when the notes show that $user changed the date.
 - What comes in $next_year, in `next`: one to three things to look forward to, each clear alone, that a goal, a plan or a date in the notes supports. Never a chore, a game left in the middle or a wish said once. Give the date when a note has it.
-What $user asked for in this film: $asked. It goes before your own choice, and the checks below still count.
+The film is a surprise: nobody checks it before $user sees it. When you are not sure of a moment, choose another one.
 Spread them over the year. If the diary starts late, use older notes for the months before it, and do not invent the rest.
 Leave out health, alcohol, money, fights, secrets of work, and what $user wants from an employer, such as a promotion: $user will show this film to friends and colleagues. A public person can come up by what they do, without name, party or opinion.
 ### 2. Check each fact

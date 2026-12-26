@@ -1,15 +1,15 @@
-"""The gift of January 1: a short film of the year, and a letter that only the user reads.
+"""The gift of January 1: a short film of the year, and a letter that only the user reads. It is a surprise.
 
 - December 27: the studio is made, so a problem of the machine shows in time.
-- December 30, at noon: the moments of the film, in a message. The user approves them, or answers with a change.
-- After the approval, or on December 31 in the evening with no answer: the film and the letter are made.
-- January 1, at noon: both arrive.
+- December 31, at noon: the film and the letter are made.
+- January 1, at noon: both arrive. Then the film and the studio leave the machine: Telegram keeps the film.
 One tick each half hour does what is due and remembers it, so a restart or an error loses nothing.
 """
 import json
 import logging
 import os
 import re
+import shutil
 import threading
 import uuid
 from datetime import date, datetime
@@ -21,7 +21,6 @@ from . import script, studio
 log = logging.getLogger(__name__)
 STATE = config.STATE / "year.json"
 FILMS = config.STATE / "year"
-APPROVE = "ok"  # the button under the list: `yr|<year>|ok`
 LEAST_DAYS = 15  # a diary with fewer days has no year to tell
 TRIES = 3  # for each step, in one day
 LETTER = 2400  # characters
@@ -59,25 +58,6 @@ def film_path(year: int) -> Path:
     return FILMS / f"{year}.mp4"
 
 
-# ---- the answers of the user ------------------------------------------------------------------------------
-
-def list_of(message_id: int | None) -> int | None:
-    """The year whose list of moments is this message, while the film can still change."""
-    for year, entry in _load().items():
-        if message_id and message_id in entry.get("lists", []) and not entry.get("sent"):
-            return int(year)
-    return None
-
-
-def approve(year: int) -> None:
-    _set(year, approved=True)
-
-
-def ask(year: int, words: str) -> None:
-    """A change that the user asked for, in answer to the list. The next tick writes the script again."""
-    _set(year, asks=[*known(year).get("asks", []), words.strip()], approved=None, film=None, tries=None)
-
-
 # ---- the steps --------------------------------------------------------------------------------------------
 
 def _tries(year: int, moment: datetime) -> dict:
@@ -105,35 +85,10 @@ def _step(year: int, name: str, work, moment: datetime) -> bool:
         return False
 
 
-def listed(found: dict) -> str:
-    """The moments of the film as a message: what each scene says, then what comes next."""
-    def said(texts):
-        return "• " + " ".join(script.spoken(text) for text in texts)
-    lines = [i18n.t("year.list", year=found["year"]), "", *(said(s["texts"]) for s in found["scenes"] if s["part"] == "year")]
-    if missed := [said(s["texts"]) for s in found["scenes"] if s["part"] == "missed"]:
-        lines += ["", f"{i18n.t('year.missed')}:", *missed]
-    lines += ["", f"{found['year'] + 1}:", *(said([i["small"], i["big"]]) for i in found["next"])]
-    return "\n".join([*lines, "", i18n.t("year.list_end")])
-
-
-def _write(year: int, show: bool) -> None:
-    entry = known(year)
-    asks = entry.get("asks", [])
-    found = script.write(year, " | ".join(asks), entry.get("script"))
-    late = known(year).get("asks", [])[len(asks):]  # asked for while the model wrote
-    _set(year, script=found, asks=late or None, film=None)
-    if show and not late:
-        sent = telegram_api.send(listed(found), [(i18n.t("year.approve"), f"yr|{year}|{APPROVE}")])
-        if sent:
-            _set(year, lists=[*entry.get("lists", []), sent])
-
-
 def _film(year: int) -> None:
-    made = known(year)["script"]
     studio.prepare()
-    studio.film(made, film_path(year))
-    if known(year).get("script") == made and not known(year).get("asks"):  # else the user changed it meanwhile
-        _set(year, film=True)
+    studio.film(known(year)["script"], film_path(year))
+    _set(year, film=True)
 
 
 def _letter(year: int) -> None:
@@ -144,26 +99,39 @@ def _letter(year: int) -> None:
     _set(year, letter=telegram_api.tidy(found.group(1).strip()))
 
 
-def deliver(year: int) -> bool:
-    """Sends the film and the letter, whichever exists. True when something went out."""
-    entry, out = known(year), False
-    if entry.get("film") and film_path(year).exists():
-        out = telegram_api.send_video(film_path(year)) is not None
-        if not out:
-            raise RuntimeError("Telegram did not take the film")
-    if entry.get("letter"):
-        out = telegram_api.send(entry["letter"]) is not None or out
-    return out
-
-
 def _send(year: int) -> None:
-    if not deliver(year):
-        raise RuntimeError("nothing went out")
+    """Sends the film and the letter, whichever exists. After an error, only what did not go out goes again."""
+    entry = known(year)
+    if entry.get("film") and not entry.get("file"):
+        file = telegram_api.send_video(film_path(year))
+        if not file:
+            raise RuntimeError("Telegram did not take the film")
+        _set(year, file=file)
+    if entry.get("letter") and telegram_api.send(entry["letter"]) is None:
+        raise RuntimeError("Telegram did not take the letter")
     _set(year, sent=messenger.now().isoformat(timespec="minutes"))
+    _tidy()
     with vault.lock():
         vault.pull()
         messenger.record("retro", "[[_Seahorse]]", i18n.t("year.opening", name=config.USER_NAME), None, uuid.uuid4().hex[:6])
         vault.publish(f"retro: year {year}")
+
+
+def again(year: int) -> bool:
+    """For `/retro 2026`: the film, from Telegram, and the letter. False when that year has none."""
+    entry = known(year)
+    if not entry.get("sent"):
+        return False
+    film = telegram_api.send_video(entry["file"]) if entry.get("file") else None
+    letter = telegram_api.send(entry["letter"]) if entry.get("letter") else None
+    return bool(film or letter)
+
+
+def _tidy() -> None:
+    """Takes the films and the studio off the machine: hundreds of MB that serve one day of the year."""
+    for folder in (FILMS, studio.PLACE):
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 # ---- the calendar -----------------------------------------------------------------------------------------
@@ -176,6 +144,7 @@ def tick(moment: datetime | None = None) -> str | None:
     elif moment.month == 1 and moment.day <= 7:
         year = moment.year - 1
     else:
+        _tidy()
         return None
     def due(day: int, hour: int) -> bool:  # a day of December
         return moment.year > year or (moment.day, moment.hour) >= (day, hour)
@@ -183,24 +152,20 @@ def tick(moment: datetime | None = None) -> str | None:
     if entry.get("sent") or entry.get("skipped") or pause.paused():
         return None
     if len(script.journal(date(year, 1, 1), date(year, 12, 31))) < LEAST_DAYS:
-        if due(30, 12):
+        if due(31, 12):
             _set(year, skipped=True)
         return None
     done = []
     if not entry.get("studio") and _step(year, "studio", studio.prepare, moment):
         _set(year, studio=True)
         done.append("studio")
-    ready = known(year).get("studio")
-    first = due(30, 12) and not entry.get("script") and not messenger.quiet(moment)
-    if ready and (entry.get("asks") or first):
-        if _step(year, "script", lambda: _write(year, show=moment.year == year or bool(entry.get("asks"))), moment):
+    if due(31, 12):
+        if known(year).get("studio") and not entry.get("script") and _step(year, "script", lambda: _set(year, script=script.write(year)), moment):
             done.append("script")
-    entry = known(year)
-    if entry.get("script") and not entry.get("asks") and not entry.get("film") and (entry.get("approved") or due(31, 18)):
-        if _step(year, "film", lambda: _film(year), moment):
+        if known(year).get("script") and not entry.get("film") and _step(year, "film", lambda: _film(year), moment):
             done.append("film")
-    if due(31, 18) and not entry.get("letter") and _step(year, "letter", lambda: _letter(year), moment):
-        done.append("letter")
+        if not entry.get("letter") and _step(year, "letter", lambda: _letter(year), moment):
+            done.append("letter")
     entry = known(year)
     if moment.year > year and (moment.day > 1 or moment.hour >= 12) and not messenger.quiet(moment):
         tries = _tries(year, moment)
