@@ -260,6 +260,8 @@ def _count(asked: dict | None, picture: str, texts: list[str], shown: dict, year
         first, last = hits[0], hits[-1]
         if (last - first).days >= 42:
             say(f"the days counted go from {first} to {last}: more than 6 weeks. Use the picture `days`, or a shorter period.")
+        elif (last - first).days < 13:
+            say(f"the days counted go from {first} to {last}: less than two weeks, and the picture looks empty. Use another picture.")
         shown["cells"] = [(d.day, d in hits) for d in (first + timedelta(i) for i in range((last - first).days + 1))]
     shown["at"] = next((i for i, text in enumerate(texts) if "{n}" in text), 0)
     weeks = round(((last - first).days + 1) / 7)

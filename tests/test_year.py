@@ -79,6 +79,10 @@ class Script(unittest.TestCase):
         with mock.patch.object(script.i18n, "words", return_value=["January", "February", "March", "April"]):
             self.assertIn("says April", self.problems(lambda d: d["scenes"][0].update(texts=["In April you opened."])))
 
+    def test_a_calendar_of_a_few_days_is_refused(self):
+        days = next(i for i, scene in enumerate(GOOD["scenes"]) if scene["picture"] == "days")
+        self.assertIn("looks empty", self.problems(lambda d: d["scenes"][days].update(picture="calendar", show={})))
+
     def test_a_number_in_a_name_needs_no_quote(self):
         note = config.VAULT / "2. 📓 Memory/Journal/2026-03-02.md"
         note.write_text(note.read_text(encoding="utf-8") + "We watched [[Rocky 43]].\n", encoding="utf-8")
