@@ -183,6 +183,20 @@ def send_photo(image: bytes, caption: str = "") -> int | None:
     return r.json().get("result", {}).get("message_id")
 
 
+def send_video(path: Path, caption: str = "") -> int | None:
+    """Sends a vertical film of 1080x1920 or 720x1280, to watch in the chat itself."""
+    with open(path, "rb") as handle:
+        r = _post("sendVideo", data={"chat_id": config.USER_ID, "caption": caption, "supports_streaming": "true",
+                                     "width": 1080, "height": 1920},
+                  files={"video": ("seahorse.mp4", handle, "video/mp4")}, timeout=600)
+    if r is None:
+        return None
+    if not r.ok:
+        log.error("telegram sendVideo: %s", r.text[:300])
+        return None
+    return r.json().get("result", {}).get("message_id")
+
+
 def send_document(path: Path, caption: str = "") -> int | None:
     """Sends a vault file, such as the note of a research, to read in Telegram itself."""
     with open(path, "rb") as handle:

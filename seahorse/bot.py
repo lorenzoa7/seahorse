@@ -32,6 +32,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Con
                           filters)
 
 from . import __version__, agents, config, i18n, intro, llm, messenger, notes, now, pause, retro, settings, telegram_api, transcribe, updates, vault, week_image
+from .year import gift
 
 log = logging.getLogger(__name__)
 CORRECTION = re.compile(r"(\d{4}-\d{2}-\d{2} \d{4}(?: \d+)?)")
@@ -589,11 +590,42 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if which:
         await _send_retro(update, previous=which == "previous")
         return
+    if await _changes_film(update, context, message_text(message)):
+        return
     minutes = now.trigger(message.text)
     if minutes is not None and await _asks_for_now(update, context):
         await _now_reply(message, update.effective_chat, minutes)
         return
     await _capture(update, context, message_text(message), "telegram-text")
+
+
+async def _changes_film(update: Update, context: ContextTypes.DEFAULT_TYPE, words: str) -> bool:
+    """A Reply to the list of moments of the film of the year: what to change in it. It is not a capture."""
+    answered = update.effective_message.reply_to_message
+    year = await asyncio.to_thread(gift.list_of, answered.message_id) if answered else None
+    if year is None:
+        return False
+    await asyncio.to_thread(gift.ask, year, words)
+    await update.effective_message.reply_text(i18n.t("year.changing"))
+    context.job_queue.run_once(_job("year", gift.tick, again=True), 1, name="year now")
+    return True
+
+
+async def on_year_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The button under the list of moments, `yr|2026|ok`. Only the newest list counts."""
+    query = update.callback_query
+    if query.from_user.id != config.USER_ID:
+        return
+    year = await asyncio.to_thread(gift.list_of, query.message.message_id)
+    entry = await asyncio.to_thread(gift.known, year) if year else {}
+    if not year or entry.get("approved") or entry.get("asks") or entry["lists"][-1] != query.message.message_id:
+        await _answer_query(query, i18n.t("chat.already_done"))
+        return
+    await _answer_query(query)
+    await asyncio.to_thread(gift.approve, year)
+    await _mark_answered(query, tapped(query))
+    await query.message.reply_text(i18n.t("year.approved"))
+    context.job_queue.run_once(_job("year", gift.tick, again=True), 1, name="year now")
 
 
 async def _asks_for_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -690,6 +722,8 @@ async def on_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     else:
         if message.video_note:
             await message.reply_text(i18n.t("chat.video_note"))
+        if await _changes_film(update, context, heard):
+            return
         await _capture(update, context, heard, "telegram-voice")
 
 
@@ -1108,6 +1142,13 @@ async def on_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def on_retro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    words = getattr(context, "args", None) or []
+    if len(words) == 1 and re.fullmatch(r"20\d\d", words[0]):  # the film of a year, again
+        year = int(words[0])
+        there = (await asyncio.to_thread(gift.known, year)).get("sent")
+        if not there or not await asyncio.to_thread(gift.deliver, year):
+            await update.effective_message.reply_text(i18n.t("year.none", year=year))
+        return
     await _send_retro(update, previous=the_week_before(" ".join(getattr(context, "args", None) or [])))
 
 
@@ -1260,6 +1301,7 @@ def schedule(app: Application) -> None:
     for name, interval, first in (("messenger", 600, 90), ("notes", 300, 45)):
         jobs.run_repeating(_job(name, agents.AGENTS[name]), interval, first=first, name=name)
     jobs.run_repeating(_retry, 900, first=120, name="retry")
+    jobs.run_repeating(_job("year", gift.tick), 1800, first=300, name="year")
     jobs.run_once(_job("ai update", llm.refresh), 30, name="ai update")
     _schedule_daily(jobs)
 
@@ -1363,6 +1405,7 @@ def run() -> None:
     app.add_error_handler(on_error)
     app.add_handler(CallbackQueryHandler(on_people_button, pattern=r"^ppl\|"))  # birthdays and friends to call
     app.add_handler(CallbackQueryHandler(on_pause_button, pattern=r"^pau\|"))  # the question whether to pause
+    app.add_handler(CallbackQueryHandler(on_year_button, pattern=r"^yr\|"))  # the moments of the film of the year
     schedule(app)
     log.info("Seahorse %s is running for %s, vault %s, provider %s", __version__, config.USER_NAME, config.VAULT, config.PROVIDER)
     app.run_polling(allowed_updates=Update.ALL_TYPES)

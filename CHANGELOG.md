@@ -2,6 +2,14 @@
 
 Each version is also a GitHub release. The bot sends these notes when a new version is out.
 
+## 1.7.0
+
+New:
+- **The film of your year.** On January 1, at noon, Seahorse sends you a short film of your year, with music and motion: what changed, the stories that you would tell, who was with you, what did not happen and what comes next. Every moment comes from your notes, with a quote that proves it.
+- **You see the moments first.** On December 30 you get the list. Tap the button to make the film, or reply in text or voice to change something, such as "take out the trip". With no answer, the film arrives anyway.
+- **A letter that only you read.** It comes with the film: what changed in you, what repeated, one thing to do better, and at most three goals for the new year.
+- `/retro 2026` sends the film and the letter of that year again.
+
 ## 1.6.2
 
 Better:

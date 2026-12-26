@@ -101,6 +101,7 @@ The setup saves each answer at once. If you stop it (Ctrl+C), or if a step fails
 - **Ask**: "When is my dentist appointment?" Questions about the world get an answer from the web, with its source.
 - **Start something**: "I have 30 min", or `/now`.
 - **See the week**: send `week` or `today`. Send `retro` for this week in one image, and `retro last week` for the week before.
+- **See the year**: on January 1 you get a short film of your year, with music, and a letter that only you read. On December 30 Seahorse shows you the moments first: reply to change them.
 - **Change a setting**: "no messages before 9", "plan my week on Saturday", "count tasks in points, 4 a day". Seahorse shows the change and makes it when you tap the button. `/settings` shows them.
 
 <p align="center"><img src="assets/telegram-capture.jpg" width="380" alt="A capture on Telegram, and where Seahorse put it"></p>
@@ -111,7 +112,7 @@ The setup saves each answer at once. If you stop it (Ctrl+C), or if a step fails
 |---|---|
 | `week`, `today` | The week, or today, as an image |
 | `/now`, "I have 30 min" | One task for the time you have. Later, it asks if you finished |
-| `/retro`, `retro` | This week in one image. `/retro last week` shows the week before |
+| `/retro`, `retro` | This week in one image. `/retro last week` shows the week before, and `/retro 2026` sends the film of that year again |
 | `/plan` | Plans this week again, from today on |
 | `/settings` | Your settings. To change one, tell Seahorse in your words |
 | `/pause` | Seahorse starts nothing: no summary, reminders or conversations. It still saves and answers what you send |

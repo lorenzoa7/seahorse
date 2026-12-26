@@ -12,11 +12,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .. import config, i18n, llm, notes
+from . import studio
 
 log = logging.getLogger(__name__)
 
 WORDS = 8  # of one text, at most
-LONGEST = 90  # seconds of a film
 TRIES = 3  # the first answer and two corrections
 SCENES = (4, 10)  # of the year and of what did not happen
 LANDS = ("hills", "beach", "country", "city")
@@ -191,6 +191,10 @@ def _scene(scene: dict, year: int, seen: set, say) -> dict:
             say(f"{name} is in `show.names`, but in no note of `facts`.")
     if picture == "clock" and len(shown.get("names", [])) > 4:
         say("`show.names` takes 4 names at most.")
+    if "%" in " ".join(str(value) for value in shown.values()):
+        say("no percentage in `show` either: tell the story, not the progress.")
+    if picture == "versus" and shown.get("second") == shown.get("winner"):
+        say("`second` is the side that wins, so the end is known too soon. The second text is about the other side, or about both.")
     texts = _count(scene.get("count"), picture, texts, shown, year, say)
     for text in texts:
         _text(text, say, 5 if picture == "punch" else WORDS, facts, year)
@@ -312,26 +316,22 @@ def _facts(facts: list | None, say) -> None:
 
 # ---- writing ----------------------------------------------------------------------------------------------
 
-def tried(script: dict) -> list[str]:
-    """What only a drawing shows: a film too long, letters too small, letters that the font does not have."""
-    from .film import Film, proof
-    from .render import words
-    texts = words(script["year"]); seconds = Film(script, texts).total
-    long = [f"The film lasts {seconds:.0f} seconds, and the longest is {LONGEST}. Cut the weakest scene, or the texts that only prepare."]
-    return long * (seconds > LONGEST) + proof(script, texts)
-
-
-def write(year: int, asked: str = "") -> dict:
+def write(year: int, asked: str = "", now: dict | None = None) -> dict:
     """The checked script of the year. The model gets the problems of its answer, twice at most.
-    `asked`: what the user wants in the film or out of it, in their own words."""
+    `asked`: what the user wants in the film or out of it, in their own words. `now`: the script that the user saw,
+    when only what they asked for changes."""
     text, session = llm.prompt("year", year=year, next_year=year + 1, visuals=pictures(), asked=asked.strip() or "nothing"), None
+    if now:
+        text += ("\n### The script of now\n$user read this script and asked for the change above. Change only what they asked for and what "
+                 "depends on it, and keep every other text as it is.\n").replace("$user", config.USER_NAME) + str(now.get("source", ""))
     for attempt in range(TRIES):
         answer = llm.run(text, "year", session=session, max_turns=80, timeout=900)
         if answer.error:
             raise RuntimeError(f"the script of the year failed: {answer.text[:200]}")
         try:
-            script = check(read(answer.text), year)
-            if found := tried(script):
+            raw = read(answer.text)
+            script = check(raw, year) | {"source": json.dumps(raw, ensure_ascii=False)}
+            if found := studio.tried(script):
                 raise Problems(found)
             return script
         except Problems as problems:

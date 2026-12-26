@@ -189,7 +189,7 @@ active = "Active"
 
 [chat]
 # The bot in a conversation: help, commands, photos and files, voice notes, edits and errors.
-help = "I am Seahorse, your second brain 🌊\n• Send me anything: a thought, a task, a movie to watch, a photo, a file, a place or a voice note. I put it in the right place in your notes.\n• Ask me a question. I answer from your notes, or from the web.\n• Send \"week\" or \"today\" to see your plan.\n• To change something you sent, edit your message, or tap ✏️ Fix under my reply.\n• I also write first: a summary each morning, a reminder before a deadline, and sometimes a question or an idea.\n\nCommands:\n/now – one task for the time you have\n/status – what waits, and what I was not sure about\n/integrate – put what waits into your notes now\n/plan – plan this week again\n/retro – this week in one image. /retro last week – the week before\n/settings – your settings, and how to change them\n/pause – stop the summaries, reminders and conversations\n/resume – start again after a pause\n/intro – answer the first questions again\n/update – install the new version of Seahorse\n/help – this message"
+help = "I am Seahorse, your second brain 🌊\n• Send me anything: a thought, a task, a movie to watch, a photo, a file, a place or a voice note. I put it in the right place in your notes.\n• Ask me a question. I answer from your notes, or from the web.\n• Send \"week\" or \"today\" to see your plan.\n• To change something you sent, edit your message, or tap ✏️ Fix under my reply.\n• I also write first: a summary each morning, a reminder before a deadline, and sometimes a question or an idea.\n\nCommands:\n/now – one task for the time you have\n/status – what waits, and what I was not sure about\n/integrate – put what waits into your notes now\n/plan – plan this week again\n/retro – this week in one image. /retro last week – the week before. /retro 2026 – the film of that year\n/settings – your settings, and how to change them\n/pause – stop the summaries, reminders and conversations\n/resume – start again after a pause\n/intro – answer the first questions again\n/update – install the new version of Seahorse\n/help – this message"
 unknown_command = "I do not know this command. Send /help to see the commands."
 menu_help = "What Seahorse does, and the commands"
 menu_now = "One task for the time you have"
@@ -642,6 +642,13 @@ not_paused = "I am not paused."
 
 # The film of the year, sent on January 1.
 [year]
+trouble = "I could not make the film of your year on this machine: {detail}. I try again tomorrow, and your letter of the year arrives anyway."
+list = "These are the moments of your film of {year} 🎬"
+list_end = "Reply to this message to change something, such as \"take out the trip\" or \"talk about the marathon\". With no answer, the film goes like this, on January 1."
+approve = "🎬 Make the film"
+approved = "Making it. It arrives on January 1, at noon."
+changing = "Changing it. I send the new list in some minutes."
+none = "There is no film of {year}. It arrives on January 1, when the year ends."
 opening = "Your year, {name}."
 missed = "Not this year"
 goodbye = "Happy {year}, {name}."

@@ -83,6 +83,9 @@ class Script(unittest.TestCase):
         flips = {"times": 0, "label": "dentist", "last": "8"}
         self.assertIn("between 1 and 99", self.problems(lambda d: d["scenes"][3].update(picture="flips", show=flips)))
         self.assertIn("highest", self.problems(lambda d: d["scenes"][0].update(picture="rise", show={"values": [9, 2], "labels": ["a", "b"]})))
+        self.assertIn("no percentage in `show`", self.problems(lambda d: d["scenes"][0].update(picture="number", show={"value": "99%"})))
+        sides = {"left": "Red", "right": "Blue", "winner": "left", "second": "left"}
+        self.assertIn("too soon", self.problems(lambda d: d["scenes"][0].update(picture="versus", show=sides, texts=["Two teams.", "One won."])))
         self.assertIn("at most 12", self.problems(lambda d: d["scenes"][0].update(picture="people", show={"names": [""]})))
 
     def test_a_doubt_is_a_problem(self):
@@ -111,14 +114,14 @@ class Script(unittest.TestCase):
         wrong = copy.deepcopy(GOOD)
         wrong["scenes"][0]["texts"] = ["You opened it!"]
         answers = [llm.Answer(f"<answer>{json.dumps(d)}</answer>", "s1", False) for d in (wrong, GOOD)]
-        with mock.patch.object(llm, "run", side_effect=answers) as run, mock.patch.object(script, "tried", return_value=[]):
+        with mock.patch.object(llm, "run", side_effect=answers) as run, mock.patch.object(script.studio, "tried", return_value=[]):
             self.assertEqual(len(script.write(2026)["scenes"]), 4)
         self.assertEqual(run.call_args.kwargs["session"], "s1")
         self.assertIn("no exclamation mark", run.call_args.args[0])
 
     def test_a_film_that_is_too_long_goes_back(self):
         answer = llm.Answer(f"<answer>{json.dumps(GOOD)}</answer>", "s1", False)
-        with mock.patch.object(llm, "run", return_value=answer), mock.patch.object(script, "tried", return_value=["The film lasts 120 seconds."]), \
+        with mock.patch.object(llm, "run", return_value=answer), mock.patch.object(script.studio, "tried", return_value=["The film lasts 120 seconds."]), \
                 self.assertRaises(script.Problems):
             script.write(2026)
 

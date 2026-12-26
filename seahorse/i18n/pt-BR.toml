@@ -181,7 +181,7 @@ active = "Ativos"
 
 [chat]
 # The bot in a conversation: help, commands, photos and files, voice notes, edits and errors.
-help = "Eu sou o Seahorse, seu segundo cérebro 🌊\n• Me mande qualquer coisa: uma ideia, uma tarefa, um filme para ver, uma foto, um arquivo, um lugar ou um áudio. Eu coloco no lugar certo das suas notas.\n• Faça uma pergunta. Eu respondo com as suas notas ou com a internet.\n• Mande \"semana\" ou \"hoje\" para ver o seu plano.\n• Para mudar algo que você mandou, edite a mensagem. Ou toque em ✏️ Corrigir na minha resposta.\n• Eu também escrevo primeiro: um resumo toda manhã, um lembrete antes de um prazo e, às vezes, uma pergunta ou uma ideia.\n\nComandos:\n/now – uma tarefa para o tempo que você tem\n/status – o que espera e o que me deixou em dúvida\n/integrate – coloca agora nas notas o que espera\n/plan – planeja de novo esta semana\n/retro – esta semana em uma imagem. /retro semana passada – a semana anterior\n/settings – suas configurações, e como mudar\n/pause – pausa os resumos, os lembretes e as conversas\n/resume – volta depois de uma pausa\n/intro – responde de novo às primeiras perguntas\n/update – instala a nova versão do Seahorse\n/help – esta mensagem"
+help = "Eu sou o Seahorse, seu segundo cérebro 🌊\n• Me mande qualquer coisa: uma ideia, uma tarefa, um filme para ver, uma foto, um arquivo, um lugar ou um áudio. Eu coloco no lugar certo das suas notas.\n• Faça uma pergunta. Eu respondo com as suas notas ou com a internet.\n• Mande \"semana\" ou \"hoje\" para ver o seu plano.\n• Para mudar algo que você mandou, edite a mensagem. Ou toque em ✏️ Corrigir na minha resposta.\n• Eu também escrevo primeiro: um resumo toda manhã, um lembrete antes de um prazo e, às vezes, uma pergunta ou uma ideia.\n\nComandos:\n/now – uma tarefa para o tempo que você tem\n/status – o que espera e o que me deixou em dúvida\n/integrate – coloca agora nas notas o que espera\n/plan – planeja de novo esta semana\n/retro – esta semana em uma imagem. /retro semana passada – a semana anterior. /retro 2026 – o filme daquele ano\n/settings – suas configurações, e como mudar\n/pause – pausa os resumos, os lembretes e as conversas\n/resume – volta depois de uma pausa\n/intro – responde de novo às primeiras perguntas\n/update – instala a nova versão do Seahorse\n/help – esta mensagem"
 unknown_command = "Não conheço esse comando. Mande /help para ver os comandos."
 menu_help = "O que o Seahorse faz e os comandos"
 menu_now = "Uma tarefa para o tempo que você tem"
@@ -625,6 +625,13 @@ resumed = "▶️ Voltei. O resumo, os lembretes e as conversas voltam no horár
 not_paused = "Não estou pausado."
 
 [year]
+trouble = "Não consegui fazer o filme do seu ano nesta máquina: {detail}. Tento de novo amanhã, e a sua carta do ano chega de qualquer jeito."
+list = "Estes são os momentos do seu filme de {year} 🎬"
+list_end = "Responda esta mensagem para mudar algo, como \"tira a viagem\" ou \"fala da maratona\". Sem resposta, o filme vai assim, no dia 1º de janeiro."
+approve = "🎬 Fazer o filme"
+approved = "Estou fazendo. Chega no dia 1º de janeiro, ao meio-dia."
+changing = "Estou mudando. Mando a lista nova em alguns minutos."
+none = "Não tem filme de {year}. Ele chega em 1º de janeiro, quando o ano termina."
 opening = "O seu ano, {name}."
 missed = "Não rolou"
 goodbye = "Feliz {year}, {name}."
