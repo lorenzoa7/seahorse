@@ -6,11 +6,17 @@ not happen, and comes back for the next year.
 import wave
 
 import numpy as np
-from scipy.signal import butter,sosfilt,fftconvolve
+from scipy.signal import butter,sosfilt,oaconvolve
 
 SR=44100; BAR=2.0; B=.5; S16=.125; R=np.random.default_rng(7)
 f=lambda m:440*2**((m-69)/12)
 def filt(x,k,fc,o=2): return sosfilt(butter(o,fc,k,fs=SR,output='sos'),x,axis=0)
+def track(a,k,fc):  # `filt` for a whole track, one side at a time and in place: a small server has little memory
+    for c in(0,1): a[:,c]=filt(a[:,c],k,fc)
+    return a
+def echo(a,ir):
+    for c in(0,1): a[:,c]=oaconvolve(a[:,c],ir[:,c])[:len(a)]
+    return a
 class Bus:
     def __init__(s,n): s.n=n; s.a=np.zeros((n,2),np.float32)
     def add(s,x,t,g=1,pan=0):
@@ -115,10 +121,10 @@ def build(moods):
     sc=np.ones(N); r=tt(.32); duck=1-.62*np.exp(-r/.09)
     for k in kicks: i=int(k*SR); n=min(len(r),N-i); sc[i:i+n]=np.minimum(sc[i:i+n],duck[:n])
     ir_t=tt(1.9); ir=R.normal(size=(len(ir_t),2))*np.exp(-ir_t/.42)[:,None]; ir=filt(filt(ir,'high',350),'low',6500); ir/=np.sqrt((ir**2).sum(0))
-    w=np.stack([fftconvolve(wet.a[:,c],ir[:,c])[:N] for c in(0,1)],1)
-    musb=filt(mu.a+w*1.1,'high',140)*sc[:,None]
-    ducks=np.stack([sc]*2,1)
-    m=filt(dr.a*.8+ba.a*ducks*.85,'high',38)+musb*1.7
+    ir=ir.astype(np.float32); sc=sc.astype(np.float32)[:,None]
+    mu.a+=echo(wet.a,ir)*np.float32(1.1); del wet
+    track(mu.a,'high',140); mu.a*=sc; mu.a*=np.float32(1.7)
+    ba.a*=sc; ba.a*=np.float32(.85); m=dr.a; m*=np.float32(.8); m+=ba.a; del ba; track(m,'high',38); m+=mu.a
     return m,ir
 
 def chirp(f0,f1,d,dec): t=tt(d); f_=f0*(f1/f0)**(t/d); return np.sin(2*np.pi*np.cumsum(f_)/SR)*np.exp(-t/dec)*np.minimum(t/.002,1)*np.minimum((d-t)/.01,1)
@@ -158,6 +164,7 @@ def effects(events,N):
 def write(film, path):
     """The sound of the film, as a WAV file."""
     moods=[s.mood for s in film.scenes for _ in range(s.bars)]; m,ir=build(moods); b,w=effects(film.events,len(m))
-    v=np.stack([fftconvolve(w[:,c],ir[:,c])[:len(m)] for c in(0,1)],1); mix=np.tanh((m/np.abs(m).max()+(b+v*.9)*.42)*1.15); n=int(film.total*SR); mix=mix[:n]
-    mix*=np.clip((film.total-np.arange(n)/SR)/1.2,0,1)[:,None]; data=(mix/np.abs(mix).max()*.95*32767).astype('<i2')
+    b+=echo(w,ir)*np.float32(.9); del w
+    m/=np.abs(m).max(); b*=np.float32(.42); m+=b; del b; m*=np.float32(1.15); np.tanh(m,out=m); n=int(film.total*SR); mix=m[:n]
+    mix*=np.clip((film.total-np.arange(n)/SR)/1.2,0,1).astype(np.float32)[:,None]; mix*=np.float32(.95*32767/np.abs(mix).max()); data=mix.astype('<i2')
     with wave.open(str(path),'wb') as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes(data.tobytes())

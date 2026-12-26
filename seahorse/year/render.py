@@ -37,15 +37,25 @@ def words(year: int) -> dict:
             "months": i18n.words("year.months"), "span": i18n.t("year.span")}
 
 
+def _yuv(px) -> bytes:
+    """The frame as YUV 4:2:0, BT.709: a third of the memory of RGBA in the queues of the encoder."""
+    import numpy as np
+    r, g, b = (px[...,i].astype(np.int32) for i in range(3))
+    y = (11966*r + 40254*g + 4064*b + (16<<16) + 32768)>>16
+    r, g, b = ((c[::2,::2]+c[1::2,::2]+c[::2,1::2]+c[1::2,1::2]) for c in (r,g,b))
+    u = (-6596*r-22189*g + 28784*b + (128<<18) + 131072)>>18; v = (28784*r-26145*g-2639*b + (128<<18) + 131072)>>18
+    return b"".join(p.astype(np.uint8).tobytes() for p in (y,u,v))
+
+
 def _part(job: str, first: int, last: int, out: str) -> None:
     """The frames of one part. It runs in its own process: Skia and the encoder share one core."""
     from .film import FPS, Film, Painter
     data = json.loads(Path(job).read_text(encoding="utf-8")); painter = Painter(Film(data["script"], data["words"]), data["wide"], data["blur"])
-    ffmpeg = subprocess.Popen([_ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{painter.wide}x{painter.high}", "-r", str(FPS), "-i", "-",
-                               "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
-                               "-color_trc", "bt709", "-vf", "scale=out_color_matrix=bt709", "-threads", "1", out], stdin=subprocess.PIPE)
+    ffmpeg = subprocess.Popen([_ffmpeg(), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{painter.wide}x{painter.high}", "-r", str(FPS), "-i", "-",
+                               "-c:v", "libx264", "-preset", "faster", "-x264-params", "rc-lookahead=8:ref=2:bframes=2", "-crf", "19", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+                               "-color_trc", "bt709", "-threads", "1", out], stdin=subprocess.PIPE)
     for i in range(first, last):
-        ffmpeg.stdin.write(painter.at(i / FPS).tobytes())
+        ffmpeg.stdin.write(_yuv(painter.at(i / FPS)))
     ffmpeg.stdin.close()
     if ffmpeg.wait():
         raise RuntimeError("ffmpeg could not write a part of the film")
@@ -65,6 +75,8 @@ def render(script: dict, out: Path, wide: int = 1080, blur: int = 8, cores: int 
             if running.pop(0).wait():
                 for process in running:
                     process.kill()
+                if wide > 720:  # maybe no memory left: a smaller film needs half of it
+                    return render(script, out, 720, blur, 1, texts)
                 raise RuntimeError("a part of the film failed")
         Path(folder, "list.txt").write_text("".join(f"file '{n}'\n" for n in names)); score.write(film, Path(folder, "sound.wav"))
         subprocess.run([_ffmpeg(), "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(Path(folder, "list.txt")), "-i", str(Path(folder, "sound.wav")), "-c:v", "copy",

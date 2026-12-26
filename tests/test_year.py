@@ -79,6 +79,15 @@ class Script(unittest.TestCase):
         with mock.patch.object(script.i18n, "words", return_value=["January", "February", "March", "April"]):
             self.assertIn("says April", self.problems(lambda d: d["scenes"][0].update(texts=["In April you opened."])))
 
+    def test_a_number_in_a_name_needs_no_quote(self):
+        note = config.VAULT / "2. 📓 Memory/Journal/2026-03-02.md"
+        note.write_text(note.read_text(encoding="utf-8") + "We watched [[Rocky 43]].\n", encoding="utf-8")
+        data = copy.deepcopy(GOOD)
+        fact = {"note": "2. 📓 Memory/Journal/2026-03-02.md", "quote": "Baked **bread** with"}
+        data["scenes"][0].update(texts=["You watched *Rocky 43.*"], facts=[fact])
+        script.check(data, 2026)
+        self.assertIn("the number 44", self.problems(lambda d: d["scenes"][0].update(texts=["You watched Rocky 44."], facts=[fact])))
+
     def test_the_fields_of_a_picture_are_refused_and_not_changed(self):
         flips = {"times": 0, "label": "dentist", "last": "8"}
         self.assertIn("between 1 and 99", self.problems(lambda d: d["scenes"][3].update(picture="flips", show=flips)))

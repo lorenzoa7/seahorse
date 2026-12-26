@@ -286,8 +286,10 @@ def _text(text: str, say, most: int, facts: list, year: int) -> None:
 def _numbers(places: list, facts: list, year: int, say) -> None:
     """Each number that the film shows is in a quote. The ones that code counts are still {n} here."""
     known = {int(n) for fact in facts for n in re.findall(r"\d+", str(fact.get("quote", "")))} | {year, year + 1}
-    for n in re.findall(r"\d+", " ".join(str(p) for p in places if p is not None)):
-        if int(n) not in known and int(n) > len(facts):  # five changes can have five facts
+    cited = " ".join(plain(path.read_text(encoding="utf-8")) for path in filter(None, (_note(fact) for fact in facts)))
+    for before, n in re.findall(r"(?:([^\W\d]+) )?(\d+)", plain(" ".join(spoken(str(p)) for p in places if p is not None))):
+        named = before and re.search(rf"\b{before} {n}\b", cited)  # a name with a number, such as "Rocky 3"
+        if int(n) not in known and int(n) > len(facts) and not named:  # five changes can have five facts
             say(f"the number {n} is in no quote of `facts`. Add the quote that has it, or take it out.")
 
 
